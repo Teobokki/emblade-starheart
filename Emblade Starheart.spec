@@ -36,9 +36,7 @@ a = Analysis(
     ['emblade_starheart.py'],
     datas=[('assets', 'assets')] + _d,
     binaries=_b,
-    hiddenimports=_h + [
-        'PIL', 'PIL.Image', 'PIL.PngImagePlugin',
-    ],
+    hiddenimports=_h + [],
     excludes=excl,
     noarchive=False,
 )

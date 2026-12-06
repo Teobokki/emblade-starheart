@@ -9,7 +9,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import ssl
 import sys
 import tempfile
@@ -18,7 +17,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.1.1"
 REPO = "Teobokki/emblade-starheart"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
 SLIDE_COUNT = 22
@@ -44,7 +43,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
-    QMessageBox, QFileDialog, QStackedWidget, QDialog, QProgressBar, QSizePolicy,
+    QMessageBox, QStackedWidget, QDialog, QProgressBar, QSizePolicy,
     QFrame, QScrollArea, QStatusBar, QMenuBar, QMenu,
 )
 
@@ -146,14 +145,6 @@ def is_wine():
         return False
 
 
-def downloads_dir():
-    home = os.path.expanduser("~")
-    for key in ("USERPROFILE", "HOME"):
-        if os.environ.get(key):
-            home = os.environ[key]
-            break
-    d = os.path.join(home, "Downloads")
-    return d if os.path.isdir(d) else home
 
 
 
@@ -811,10 +802,6 @@ class Main(QMainWindow):
         b_open_file.setIconSize(QSize(16, 16))
         b_open_file.clicked.connect(self.update_game)
         bh.addWidget(b_open_file)
-        b_pdf = QPushButton("Export PDF")
-        b_pdf.setObjectName("flat")
-        b_pdf.clicked.connect(self.export_pdf)
-        bh.addWidget(b_pdf)
         vv.addWidget(bar)
 
         self.thumbs = ThumbBar(self.pixmaps)
@@ -835,7 +822,6 @@ class Main(QMainWindow):
         QShortcut(QKeySequence(Qt.Key_Home), self, lambda: self.goto_slide(1))
         QShortcut(QKeySequence(Qt.Key_End), self, lambda: self.goto_slide(self.slide_count()))
         QShortcut(QKeySequence(Qt.Key_F5), self, self.start_present)
-        QShortcut(QKeySequence("Ctrl+E"), self, self.export_pdf)
         QShortcut(QKeySequence("Ctrl+O"), self, self.update_game)
         QShortcut(QKeySequence(Qt.Key_Escape), self, self._esc)
 
@@ -849,8 +835,6 @@ class Main(QMainWindow):
         act_upd.setShortcut(QKeySequence("Ctrl+O"))
         act_upd.triggered.connect(self.update_game)
         f.addAction(act_upd)
-        f.addSeparator()
-        f.addAction("Export PDF\tCtrl+E", self.export_pdf)
         f.addSeparator()
         f.addAction("Exit", self.close)
         v = mb.addMenu("View")
@@ -1017,33 +1001,6 @@ class Main(QMainWindow):
         win.showFullScreen()
         win.activateWindow()
 
-    def export_pdf(self):
-        name = DECK_NAME + ".pdf"
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Export PDF", os.path.join(downloads_dir(), name), "PDF (*.pdf);;All files (*.*)"
-        )
-        if not path:
-            return
-        if not path.lower().endswith(".pdf"):
-            path += ".pdf"
-        try:
-            from PIL import Image
-            import tempfile
-            tmp = tempfile.mkdtemp(prefix="emblade-pdf-")
-            ims = []
-            for i, pm in enumerate(self.pixmaps):
-                fp = os.path.join(tmp, "p%d.png" % i)
-                pm.save(fp, "PNG")
-                ims.append(Image.open(fp).convert("RGB"))
-            ims[0].save(path, "PDF", save_all=True, append_images=ims[1:], resolution=150.0, title=APP)
-            for im in ims:
-                im.close()
-            shutil.rmtree(tmp, ignore_errors=True)
-        except Exception as e:
-            QMessageBox.warning(self, APP, "Could not save the PDF.\n%s" % e)
-            return
-        self.status.showMessage("Saved " + path)
-        QMessageBox.information(self, APP, "Saved:\n" + path)
 
     def about(self):
         m = QMessageBox(self)
@@ -1103,8 +1060,6 @@ def take_shots(app, win, out_dir):
         return w
     row(update_game_icon(), "UPDATE GAME", "Ctrl+O")
     line = QWidget(); line.setFixedHeight(1); line.setStyleSheet("background:%s;" % BORDER); pv.addWidget(line)
-    row(None, "Export PDF", "Ctrl+E")
-    line2 = QWidget(); line2.setFixedHeight(1); line2.setStyleSheet("background:%s;" % BORDER); pv.addWidget(line2)
     row(None, "Exit")
     panel.adjustSize()
     panel.move(12, mb.height() + 2)
