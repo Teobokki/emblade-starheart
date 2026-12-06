@@ -1,4 +1,4 @@
-﻿#define MyVer "1.0.0"
+﻿#define MyVer "1.1.0"
 #define MyCopyright "©2026 EX INC./STUDIO GHIBLI INC. 2026 LIMITED"
 #define MyApp "Emblade Starheart™"
 #define MyExe "Emblade Starheart"

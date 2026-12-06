@@ -16,7 +16,7 @@ def _collect(pkg):
         return [], [], []
 
 _d, _b, _h = [], [], []
-for _pkg in ("pypdfium2", "pypdfium2_raw", "comtypes"):
+for _pkg in ():
     d, b, h = _collect(_pkg)
     _d += d
     _b += b
@@ -37,10 +37,7 @@ a = Analysis(
     datas=[('assets', 'assets')] + _d,
     binaries=_b,
     hiddenimports=_h + [
-        'pypdfium2', 'pypdfium2.raw', 'pypdfium2_raw', 'pypdfium2.version',
-        'comtypes', 'comtypes.client', 'comtypes.stream',
         'PIL', 'PIL.Image', 'PIL.PngImagePlugin',
-        'deck_io',
     ],
     excludes=excl,
     noarchive=False,

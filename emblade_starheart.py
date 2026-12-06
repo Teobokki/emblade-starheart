@@ -1,24 +1,24 @@
 """Emblade Starheart™ — standalone presentation app.
 
-Plays the bundled slide images, or a PDF / presentation from the PC.
+Plays the official bundled presentation.
 ©2026 EX INC./STUDIO GHIBLI INC. 2026 LIMITED
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import shutil
 import ssl
 import sys
+import tempfile
 import threading
 import time
 from urllib.request import Request, urlopen
 
-import deck_io
-
 APP = "Emblade Starheart™"
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.1.0"
 REPO = "Teobokki/emblade-starheart"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
 SLIDE_COUNT = 22
@@ -37,10 +37,10 @@ ACC_DN = "#C47F6F"
 ACC_UP = "#F2B7A9"
 DANGER = "#C44A3A"
 
-from PySide6.QtCore import Qt, QTimer, QUrl, QSize, QEvent, Signal, QObject, QEventLoop, QThread
+from PySide6.QtCore import Qt, QTimer, QUrl, QSize, QEvent, Signal, QObject, QEventLoop, QThread, QPoint
 from PySide6.QtGui import (
     QIcon, QPixmap, QPainter, QAction, QFont, QKeySequence, QColor, QDesktopServices,
-    QShortcut, QFontDatabase, QCursor,
+    QShortcut, QFontDatabase, QCursor, QPen,
 )
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
@@ -86,6 +86,49 @@ def load_app_icon():
         png = res_path("assets", "logo256.png")
         if os.path.isfile(png):
             icon.addFile(png)
+    return icon
+
+
+
+def update_game_icon():
+    """Flat download-arrow icon in the EX coral accent. No glow."""
+    from PySide6.QtCore import QPoint, QRectF
+    from PySide6.QtGui import QPainterPath, QBrush
+    icon = QIcon()
+    color = QColor(ACC)
+    for side in (16, 20, 24, 32, 48):
+        pm = QPixmap(side, side)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        # Design in a 16-unit box, scaled to the pixmap.
+        sc = side / 16.0
+        p.scale(sc, sc)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(color))
+        shaft = QPainterPath()
+        shaft.addRect(QRectF(6.5, 1.4, 3.0, 6.2))
+        head = QPainterPath()
+        head.moveTo(3.2, 7.4)
+        head.lineTo(12.8, 7.4)
+        head.lineTo(8.0, 12.2)
+        head.closeSubpath()
+        p.drawPath(shaft.united(head))
+        # Tray under the arrow
+        w = 1.35
+        p.setBrush(Qt.NoBrush)
+        pen = QPen(color, w)
+        pen.setCapStyle(Qt.SquareCap)
+        pen.setJoinStyle(Qt.MiterJoin)
+        p.setPen(pen)
+        tray = QPainterPath()
+        tray.moveTo(2.4, 12.0)
+        tray.lineTo(2.4, 14.3)
+        tray.lineTo(13.6, 14.3)
+        tray.lineTo(13.6, 12.0)
+        p.drawPath(tray)
+        p.end()
+        icon.addPixmap(pm)
     return icon
 
 
@@ -235,11 +278,104 @@ def check_update_sync(timeout=10):
 def installer_url_of(data):
     if not isinstance(data, dict):
         return ""
-    for k in ("installer_url", "url", "release_url"):
+    for k in ("installer_url", "url"):
         v = str(data.get(k) or "").strip()
-        if v.startswith("https://"):
+        if v.startswith("https://github.com/Teobokki/emblade-starheart/") and v.lower().endswith(".exe"):
             return v
     return ""
+
+
+def download_installer(url, dest, expected_sha=None, expected_size=0, progress=None):
+    """Download the installer over TLS. Never disables SSL."""
+    ctx = ssl.create_default_context()
+    req = Request(url, headers={"User-Agent": "%s/%s" % (APP, APP_VERSION)})
+    with urlopen(req, timeout=60, context=ctx) as resp:
+        total = int(resp.headers.get("Content-Length") or 0) or int(expected_size or 0)
+        digest = hashlib.sha256()
+        got = 0
+        os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+        with open(dest, "wb") as out:
+            while True:
+                chunk = resp.read(64 * 1024)
+                if not chunk:
+                    break
+                out.write(chunk)
+                digest.update(chunk)
+                got += len(chunk)
+                if progress:
+                    progress(got, total or got, "Downloading update…")
+    if expected_sha and digest.hexdigest().lower() != expected_sha.lower():
+        try:
+            os.remove(dest)
+        except Exception:
+            pass
+        raise RuntimeError("The download did not match the expected file.")
+    return dest
+
+
+def run_installer(path):
+    path = os.path.abspath(path)
+    if os.name == "nt":
+        os.startfile(path)
+        return True
+    return QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+
+def download_and_install(data, parent=None):
+    """Download the listed Setup .exe with a progress dialog, then run it."""
+    url = installer_url_of(data)
+    if not url:
+        QMessageBox.warning(parent, APP, "No installer was listed for this update.")
+        return False
+    remote = str((data or {}).get("version") or "update")
+    sha = str((data or {}).get("sha256") or "").strip()
+    size = (data or {}).get("size") if isinstance((data or {}).get("size"), int) else 0
+    dest = os.path.join(tempfile.gettempdir(), "Emblade-Starheart-Setup-%s.exe" % remote)
+
+    dlg = QDialog(parent)
+    dlg.setWindowTitle(APP)
+    dlg.setWindowIcon(load_app_icon())
+    dlg.setModal(True)
+    dlg.setMinimumWidth(440)
+    lay = QVBoxLayout(dlg)
+    lay.setContentsMargins(20, 18, 20, 18)
+    lab = QLabel("Downloading version %s…" % remote)
+    lab.setWordWrap(True)
+    lay.addWidget(lab)
+    bar = QProgressBar()
+    bar.setRange(0, 0)
+    bar.setTextVisible(False)
+    lay.addWidget(bar)
+    dlg.show()
+    QApplication.processEvents()
+
+    def progress(i, n, msg):
+        if n:
+            bar.setRange(0, n)
+            bar.setValue(min(i, n))
+        if msg:
+            lab.setText(msg)
+        QApplication.processEvents()
+
+    try:
+        download_installer(url, dest, sha, size, progress)
+    except Exception as e:
+        dlg.close()
+        dlg.deleteLater()
+        QMessageBox.warning(parent, APP, "Could not download the update.\n%s" % e)
+        return False
+    dlg.close()
+    dlg.deleteLater()
+    QApplication.processEvents()
+    try:
+        run_installer(dest)
+    except Exception as e:
+        QMessageBox.information(
+            parent, APP,
+            "The installer was saved here:\n%s\n\nOpen it to finish the update.\n%s" % (dest, e),
+        )
+        return False
+    return True
 
 
 class UpdateSplash(QDialog):
@@ -286,19 +422,17 @@ class UpdateSplash(QDialog):
         self.msg.setText(text)
 
 
-def offer_update(data):
+def offer_update(data, parent=None, ask=True):
     remote = str((data or {}).get("version") or "")
     notes = str((data or {}).get("notes") or "").strip()
-    url = installer_url_of(data)
     msg = "Version %s is available (you have %s)." % (remote, APP_VERSION)
     if notes:
         msg += "\n\n" + notes
-    if url:
-        msg += "\n\nOpen the new installer?"
-        if QMessageBox.question(None, APP, msg, QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes:
-            QDesktopServices.openUrl(QUrl(url))
-    else:
-        QMessageBox.information(None, APP, msg)
+    if ask:
+        msg += "\n\nDownload and install it now?"
+        if QMessageBox.question(parent, APP, msg, QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
+            return False
+    return download_and_install(data, parent)
 
 
 def run_startup_update_check(app, force_shots=False):
@@ -584,6 +718,7 @@ class Main(QMainWindow):
         self.present_win = None
         self.pixmaps = []
         self._external_path = None
+        self._updated = False
         self._load_bundled_pixmaps()
 
         root = QWidget()
@@ -615,7 +750,7 @@ class Main(QMainWindow):
         th.addWidget(self.btn_home)
         b_upd = QPushButton("Check for updates")
         b_upd.setObjectName("flat")
-        b_upd.clicked.connect(self.check_updates_manual)
+        b_upd.clicked.connect(self.update_game)
         th.addWidget(b_upd)
         b_ab = QPushButton("About")
         b_ab.setObjectName("flat")
@@ -669,16 +804,13 @@ class Main(QMainWindow):
         b_pres.clicked.connect(self.start_present)
         bh.addWidget(b_pres)
         bh.addStretch(1)
-        b_open_file = QPushButton("Open file\u2026")
+        b_open_file = QPushButton("UPDATE GAME")
         b_open_file.setObjectName("flat")
-        b_open_file.setToolTip("Open a PDF or presentation from your PC")
-        b_open_file.clicked.connect(self.open_file)
+        b_open_file.setToolTip("Check for a new version and install it")
+        b_open_file.setIcon(update_game_icon())
+        b_open_file.setIconSize(QSize(16, 16))
+        b_open_file.clicked.connect(self.update_game)
         bh.addWidget(b_open_file)
-        b_reload = QPushButton("Reload")
-        b_reload.setObjectName("flat")
-        b_reload.setToolTip("Back to the bundled slides, or re-read the opened file (Ctrl+R)")
-        b_reload.clicked.connect(self.reload_file)
-        bh.addWidget(b_reload)
         b_pdf = QPushButton("Export PDF")
         b_pdf.setObjectName("flat")
         b_pdf.clicked.connect(self.export_pdf)
@@ -704,8 +836,7 @@ class Main(QMainWindow):
         QShortcut(QKeySequence(Qt.Key_End), self, lambda: self.goto_slide(self.slide_count()))
         QShortcut(QKeySequence(Qt.Key_F5), self, self.start_present)
         QShortcut(QKeySequence("Ctrl+E"), self, self.export_pdf)
-        QShortcut(QKeySequence("Ctrl+O"), self, self.open_file)
-        QShortcut(QKeySequence("Ctrl+R"), self, self.reload_file)
+        QShortcut(QKeySequence("Ctrl+O"), self, self.update_game)
         QShortcut(QKeySequence(Qt.Key_Escape), self, self._esc)
 
         self.show_home()
@@ -714,9 +845,10 @@ class Main(QMainWindow):
     def _build_menus(self):
         mb = self.menuBar()
         f = mb.addMenu("File")
-        f.addAction("Open file\u2026\tCtrl+O", self.open_file)
-        f.addAction("Reload\tCtrl+R", self.reload_file)
-        f.addAction("Use bundled slides", self.use_bundled)
+        act_upd = QAction(update_game_icon(), "UPDATE GAME", self)
+        act_upd.setShortcut(QKeySequence("Ctrl+O"))
+        act_upd.triggered.connect(self.update_game)
+        f.addAction(act_upd)
         f.addSeparator()
         f.addAction("Export PDF\tCtrl+E", self.export_pdf)
         f.addSeparator()
@@ -729,7 +861,7 @@ class Main(QMainWindow):
         v.addAction("Previous slide\tLeft", self.prev_slide)
         v.addAction("Next slide\tRight", self.next_slide)
         h = mb.addMenu("Help")
-        h.addAction("Check for updates", self.check_updates_manual)
+        h.addAction("UPDATE GAME", self.update_game)
         h.addAction("About", self.about)
 
     def _esc(self):
@@ -747,9 +879,7 @@ class Main(QMainWindow):
         self._refresh()
 
     def start_deck(self):
-        # The home button always plays the bundled slides from the first one.
-        if self._external_path:
-            self.load_bundled()
+        # The home button always plays the current game slides (an update if one is installed).
         self.index = 1
         self.show_slides()
 
@@ -757,15 +887,10 @@ class Main(QMainWindow):
         return max(1, len(self.pixmaps))
 
     def _source_label(self):
-        if self._external_path:
-            return os.path.basename(self._external_path)
         return DECK_NAME
 
     def _apply_title(self):
-        if self._external_path:
-            self.setWindowTitle("%s \u2014 %s" % (APP, os.path.basename(self._external_path)))
-        else:
-            self.setWindowTitle(APP)
+        self.setWindowTitle(APP)
 
     def _pixmaps_from_paths(self, paths):
         out = []
@@ -779,6 +904,7 @@ class Main(QMainWindow):
 
     def _load_bundled_pixmaps(self):
         self.pixmaps = self._pixmaps_from_paths([slide_path(i) for i in range(1, SLIDE_COUNT + 1)])
+        self._updated = False
         self._external_path = None
 
     def _rebuild_thumbs(self):
@@ -817,57 +943,22 @@ class Main(QMainWindow):
             dlg.deleteLater()
             QApplication.processEvents()
 
-    def load_bundled(self):
-        self._load_bundled_pixmaps()
-        self.index = 1
-        self._rebuild_thumbs()
-        if self.present_win is not None:
-            self.present_win.set_pixmaps(self.pixmaps, self.index)
-        self._apply_title()
-        self._refresh()
-
-    def use_bundled(self):
-        self.load_bundled()
-        self.status.showMessage("Bundled slides  \u00b7  " + COPYRIGHT)
-
-    def load_external(self, path, show_errors=True):
-        try:
-            def work(progress):
-                return deck_io.load_pages(path, progress=progress)
-
-            pages, pdf_path, source = self._busy("Loading slides\u2026", work)
-            pms = self._pixmaps_from_paths(pages)
-            if not pms:
-                raise deck_io.DeckError("This file has no pages.")
-            self.pixmaps = pms
-            self._external_path = source
-            self.index = 1
-            self._rebuild_thumbs()
-            if self.present_win is not None:
-                self.present_win.set_pixmaps(self.pixmaps, self.index)
-            self._apply_title()
-            self.show_slides()
-            return True
-        except deck_io.DeckError as e:
-            if show_errors:
-                QMessageBox.warning(self, APP, str(e))
-        except Exception as e:
-            if show_errors:
-                QMessageBox.warning(self, APP, "Could not open the file.\n%s" % e)
-        return False
-
-    def open_file(self):
-        start = downloads_dir()
-        path, _ = QFileDialog.getOpenFileName(self, "Open file", start, deck_io.OPEN_FILTER)
-        if path:
-            self.load_external(path)
-
-    def reload_file(self):
-        if self._external_path and os.path.isfile(self._external_path):
-            self.load_external(self._external_path)
+    def update_game(self):
+        self.status.showMessage("Checking for updates\u2026")
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        QApplication.processEvents()
+        st, data = check_update_sync(timeout=12)
+        QApplication.restoreOverrideCursor()
+        if st != "ok":
+            QMessageBox.warning(self, APP, "Could not check for updates.\n%s" % data)
+            self.status.showMessage(COPYRIGHT)
+            return
+        remote = str((data or {}).get("version") or "")
+        if remote and vtuple(remote) > vtuple(APP_VERSION):
+            offer_update(data, parent=self, ask=False)
         else:
-            self.load_bundled()
-            self.status.showMessage("Bundled slides  \u00b7  " + COPYRIGHT)
+            QMessageBox.information(self, APP, "Emblade Starheart\u2122 is up to date")
+        self.status.showMessage(COPYRIGHT)
 
     def goto_slide(self, n):
         n = max(1, min(self.slide_count(), int(n)))
@@ -927,8 +1018,7 @@ class Main(QMainWindow):
         win.activateWindow()
 
     def export_pdf(self):
-        name = (os.path.splitext(os.path.basename(self._external_path))[0]
-                if self._external_path else DECK_NAME) + ".pdf"
+        name = DECK_NAME + ".pdf"
         path, _ = QFileDialog.getSaveFileName(
             self, "Export PDF", os.path.join(downloads_dir(), name), "PDF (*.pdf);;All files (*.*)"
         )
@@ -962,21 +1052,7 @@ class Main(QMainWindow):
         m.exec()
 
     def check_updates_manual(self):
-        self.status.showMessage("Checking for updates\u2026")
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        QApplication.processEvents()
-        st, data = check_update_sync(timeout=12)
-        QApplication.restoreOverrideCursor()
-        if st != "ok":
-            QMessageBox.warning(self, APP, "Could not check for updates.\n%s" % data)
-            self.status.showMessage(COPYRIGHT)
-            return
-        remote = str((data or {}).get("version") or "")
-        if remote and vtuple(remote) > vtuple(APP_VERSION):
-            offer_update(data)
-        else:
-            QMessageBox.information(self, APP, "You have the latest version (%s)." % APP_VERSION)
-        self.status.showMessage(COPYRIGHT)
+        self.update_game()
 
     def closeEvent(self, ev):
         if self.present_win is not None:
@@ -991,21 +1067,54 @@ def take_shots(app, win, out_dir):
     app.processEvents()
     win.show_home()
     app.processEvents()
-    time.sleep(0.3)
+    time.sleep(0.15)
     app.processEvents()
     win.grab().save(os.path.join(out_dir, "emblade_home.png"))
     win.start_deck()
-    win.goto_slide(3)
+    win.goto_slide(2)
     app.processEvents()
-    time.sleep(0.3)
+    time.sleep(0.15)
     app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_slide3.png"))
+    win.grab().save(os.path.join(out_dir, "emblade_slide2.png"))
     print("SLIDES", win.slide_count(), win.windowTitle(), win.counter.text())
-    win.start_present()
+    # File menu lookalike with the real UPDATE GAME icon (QMenu.popup can hang under Wine).
+    mb = win.menuBar()
+    panel = QFrame(win)
+    panel.setObjectName("menupanel")
+    panel.setStyleSheet(
+        "QFrame#menupanel { background: %s; color: %s; border: 1px solid %s; }"
+        "QLabel { background: transparent; color: %s; font-size: 13px; }"
+        "QLabel#acc { color: %s; font-size: 12px; }"
+        % (PANEL, TXT, BORDER, TXT, MUT)
+    )
+    pv = QVBoxLayout(panel)
+    pv.setContentsMargins(4, 4, 4, 4)
+    pv.setSpacing(0)
+    def row(icon, text, shortcut=""):
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(10, 5, 14, 5); h.setSpacing(8)
+        labi = QLabel(); labi.setFixedSize(16, 16)
+        if icon is not None:
+            labi.setPixmap(icon.pixmap(16, 16))
+        h.addWidget(labi)
+        h.addWidget(QLabel(text), 1)
+        if shortcut:
+            acc = QLabel(shortcut); acc.setObjectName("acc"); h.addWidget(acc)
+        pv.addWidget(w)
+        return w
+    row(update_game_icon(), "UPDATE GAME", "Ctrl+O")
+    line = QWidget(); line.setFixedHeight(1); line.setStyleSheet("background:%s;" % BORDER); pv.addWidget(line)
+    row(None, "Export PDF", "Ctrl+E")
+    line2 = QWidget(); line2.setFixedHeight(1); line2.setStyleSheet("background:%s;" % BORDER); pv.addWidget(line2)
+    row(None, "Exit")
+    panel.adjustSize()
+    panel.move(12, mb.height() + 2)
+    panel.raise_()
+    panel.show()
     app.processEvents()
-    print("PRESENT", win.present_win is not None and win.present_win.isFullScreen())
-    win.present_win.close()
+    time.sleep(0.2)
     app.processEvents()
+    win.grab().save(os.path.join(out_dir, "emblade_menu_update.png"))
+    print("MENU", True, flush=True)
     app.quit()
 
 
