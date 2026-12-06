@@ -1,13 +1,13 @@
 {
-  "version": "1.0.0",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.0.0/Emblade-Starheart-Setup-1.0.0.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.0.0/Emblade-Starheart-Setup-1.0.0.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.0.0/Emblade-Starheart-Portable-1.0.0.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.0.0",
-  "sha256": "93e169044cd1a85a5ec67b56b04f46662f139375f54007b0686b31c99cea2dee",
-  "size": 58475065,
-  "portable_sha256": "250f87e0d56293412be7de0f07ac55df028c4798cd42258e8b78855f16fa2b2b",
-  "portable_size": 68942598,
+  "version": "1.1.0",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.0/Emblade-Starheart-Setup-1.1.0.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.0/Emblade-Starheart-Setup-1.1.0.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.0/Emblade-Starheart-Portable-1.1.0.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.1.0",
+  "sha256": "6eb226dbb6342f0d8a5f3eb48e7ebabc1bf42e42c4894a5062543347ca716719",
+  "size": 51150577,
+  "portable_sha256": "e167fa8413c59b01c129def2c058d39356d2b9c5b4c66e7123b345c46541f202",
+  "portable_size": 60390423,
   "published": "2026-12-06",
-  "notes": "Emblade Starheart™ 1.0.0 — first release."
+  "notes": "Emblade Starheart™ 1.1.0 — official slides, and UPDATE GAME checks for a new version."
 }
