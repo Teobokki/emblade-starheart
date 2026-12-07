@@ -1,13 +1,13 @@
 {
-  "version": "1.1.1",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.1/Emblade-Starheart-Setup-1.1.1.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.1/Emblade-Starheart-Setup-1.1.1.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.1/Emblade-Starheart-Portable-1.1.1.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.1.1",
-  "sha256": "9aeef57d9120f6f4a1e62c6afeacd65293ca0da41a3a315d0d36a7b3fae7d4f7",
-  "size": 47682976,
-  "portable_sha256": "a71380146c21cbcf2d59e82396a96a44131582e5c51d659e8f6f9daacfe77a8c",
-  "portable_size": 53912566,
-  "published": "2026-12-06",
-  "notes": "Emblade Starheart™ 1.1.1 — Export PDF removed."
+  "version": "1.1.2",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.2/Emblade-Starheart-Setup-1.1.2.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.2/Emblade-Starheart-Setup-1.1.2.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.2/Emblade-Starheart-Portable-1.1.2.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.1.2",
+  "sha256": "305da22e24ac180e5813e6939c63b5ced361a0b5f5d5699d0dcb67583f561b87",
+  "size": 47683147,
+  "portable_sha256": "f09e9946e3e6b950698412318248448a99b9b1f9348dd46355460c5845cefab9",
+  "portable_size": 53912578,
+  "published": "2026-12-07",
+  "notes": "Emblade Starheart™ 1.1.2 — fixed the update check."
 }
