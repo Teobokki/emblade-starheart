@@ -17,7 +17,9 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.1.1"
+APP_VERSION = "1.1.2"
+# ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
+USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
 SLIDE_COUNT = 22
@@ -256,7 +258,7 @@ def check_update_sync(timeout=10):
     try:
         req = Request(
             UPDATE_URL + "?t=%d" % int(time.time()),
-            headers={"User-Agent": "%s/%s" % (APP, APP_VERSION)},
+            headers={"User-Agent": USER_AGENT},
         )
         ctx = ssl.create_default_context()
         with urlopen(req, timeout=timeout, context=ctx) as resp:
@@ -279,7 +281,7 @@ def installer_url_of(data):
 def download_installer(url, dest, expected_sha=None, expected_size=0, progress=None):
     """Download the installer over TLS. Never disables SSL."""
     ctx = ssl.create_default_context()
-    req = Request(url, headers={"User-Agent": "%s/%s" % (APP, APP_VERSION)})
+    req = Request(url, headers={"User-Agent": USER_AGENT})
     with urlopen(req, timeout=60, context=ctx) as resp:
         total = int(resp.headers.get("Content-Length") or 0) or int(expected_size or 0)
         digest = hashlib.sha256()
