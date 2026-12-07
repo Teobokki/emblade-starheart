@@ -36,7 +36,7 @@ a = Analysis(
     ['emblade_starheart.py'],
     datas=[('assets', 'assets')] + _d,
     binaries=_b,
-    hiddenimports=_h + [],
+    hiddenimports=_h + ['slide_pack'],
     excludes=excl,
     noarchive=False,
 )

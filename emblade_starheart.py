@@ -12,17 +12,19 @@ import re
 import ssl
 import sys
 import tempfile
+
+import slide_pack
 import threading
 import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.1.2"
+APP_VERSION = "1.2.0"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
-SLIDE_COUNT = 22
+SLIDE_COUNT = 23
 DECK_NAME = "Emblade Starheart"
 
 # Dark palette with a soft coral accent from the app icon. Flat, no glow.
@@ -440,6 +442,10 @@ def run_startup_update_check(app, force_shots=False):
 
     def work():
         box[0] = check_update_sync(timeout=10)
+        try:
+            slide_pack.sync_slides(USER_AGENT, bundled_deck_version(), timeout=8)
+        except Exception:
+            pass
 
     th = threading.Thread(target=work, daemon=True)
     t0 = time.time()
@@ -646,6 +652,17 @@ class PresentWindow(QWidget):
 
 def slide_path(i):
     return res_path("assets", "slides", "slide-%d.png" % i)
+
+
+BUNDLED_DIR = None
+
+
+def bundled_dir():
+    return res_path("assets", "slides")
+
+
+def bundled_deck_version():
+    return slide_pack.bundled_deck_version(bundled_dir())
 
 
 
@@ -889,9 +906,41 @@ class Main(QMainWindow):
         return out
 
     def _load_bundled_pixmaps(self):
-        self.pixmaps = self._pixmaps_from_paths([slide_path(i) for i in range(1, SLIDE_COUNT + 1)])
+        paths, ver, source = slide_pack.best_slides(bundled_dir(), SLIDE_COUNT, bundled_deck_version())
+        self.pixmaps = self._pixmaps_from_paths(paths)
+        self.deck_version = ver
         self._updated = False
         self._external_path = None
+        # A slide pack still downloading at startup is picked up as soon as it lands.
+        if not hasattr(self, "_pack_timer"):
+            self._pack_timer = QTimer(self)
+            self._pack_timer.setInterval(3000)
+            self._pack_timer.timeout.connect(self._check_new_pack)
+            self._pack_timer.start()
+
+    def _check_new_pack(self):
+        try:
+            packs = slide_pack.cached_packs()
+            if packs and packs[0][0] > self.deck_version:
+                self.reload_slides()
+                self.status.showMessage("Emblade Starheart\u2122 slides updated  \u00b7  " + COPYRIGHT)
+        except Exception:
+            pass
+
+    def reload_slides(self):
+        """Re-read the best available slides (cached official pack or bundled deck)."""
+        keep = self.index
+        self._load_bundled_pixmaps()
+        self.index = max(1, min(keep, self.slide_count()))
+        self._rebuild_thumbs()
+        if self.present_win is not None:
+            self.present_win.set_pixmaps(self.pixmaps, self.index)
+        self._refresh()
+
+    def sync_slides_with_dialog(self):
+        """Check the official slide manifest and download a newer pack. Returns ('updated'|'current'|'error', v)."""
+        return self._busy("Checking for new slides\u2026",
+                          lambda progress: slide_pack.sync_slides(USER_AGENT, self.deck_version, progress=progress))
 
     def _rebuild_thumbs(self):
         self.thumbs.rebuild(self.pixmaps)
@@ -930,18 +979,27 @@ class Main(QMainWindow):
             QApplication.processEvents()
 
     def update_game(self):
+        # 1) official slide pack
         self.status.showMessage("Checking for updates\u2026")
+        sst, _sv = self.sync_slides_with_dialog()
+        slides_updated = sst == "updated"
+        if slides_updated:
+            self.reload_slides()
+        # 2) app update (latest.json)
         QApplication.setOverrideCursor(Qt.WaitCursor)
         QApplication.processEvents()
         st, data = check_update_sync(timeout=12)
         QApplication.restoreOverrideCursor()
-        if st != "ok":
-            QMessageBox.warning(self, APP, "Could not check for updates.\n%s" % data)
-            self.status.showMessage(COPYRIGHT)
-            return
-        remote = str((data or {}).get("version") or "")
-        if remote and vtuple(remote) > vtuple(APP_VERSION):
+        remote = str((data or {}).get("version") or "") if st == "ok" else ""
+        app_newer = bool(remote) and vtuple(remote) > vtuple(APP_VERSION)
+        if app_newer:
+            if slides_updated:
+                QMessageBox.information(self, APP, "Emblade Starheart\u2122 slides updated")
             offer_update(data, parent=self, ask=False)
+        elif slides_updated:
+            QMessageBox.information(self, APP, "Emblade Starheart\u2122 slides updated")
+        elif st != "ok" and sst == "error":
+            QMessageBox.warning(self, APP, "Could not check for updates.\n%s" % data)
         else:
             QMessageBox.information(self, APP, "Emblade Starheart\u2122 is up to date")
         self.status.showMessage(COPYRIGHT)
