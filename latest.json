@@ -1,13 +1,13 @@
 {
-  "version": "1.1.2",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.2/Emblade-Starheart-Setup-1.1.2.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.2/Emblade-Starheart-Setup-1.1.2.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.1.2/Emblade-Starheart-Portable-1.1.2.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.1.2",
-  "sha256": "305da22e24ac180e5813e6939c63b5ced361a0b5f5d5699d0dcb67583f561b87",
-  "size": 47683147,
-  "portable_sha256": "f09e9946e3e6b950698412318248448a99b9b1f9348dd46355460c5845cefab9",
-  "portable_size": 53912578,
+  "version": "1.2.0",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.2.0/Emblade-Starheart-Setup-1.2.0.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.2.0/Emblade-Starheart-Setup-1.2.0.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.2.0/Emblade-Starheart-Portable-1.2.0.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.2.0",
+  "sha256": "ec35d15b2446232e031e49d9d895e390e629c3d0c473a2a7dd85c99b8fa573e2",
+  "size": 49226875,
+  "portable_sha256": "5e0a874543d0845637737312eca8ee9be79c18fc2d82c9f0c2344a4fcb2b0169",
+  "portable_size": 55467948,
   "published": "2026-12-07",
-  "notes": "Emblade Starheart™ 1.1.2 — fixed the update check."
+  "notes": "Emblade Starheart™ 1.2.0 — the official slides now update themselves. Official deck is 23 slides."
 }
