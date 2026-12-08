@@ -155,5 +155,12 @@
    "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-5/slide-25.png"
   }
  ],
- "source_sha256": "de77bb5858b125fa654eb88dc5e942320d71b4e66cba753190e12b22117973c1"
+ "source_sha256": "de77bb5858b125fa654eb88dc5e942320d71b4e66cba753190e12b22117973c1",
+ "pages": 25,
+ "pdf": {
+  "file": "deck.pdf",
+  "sha256": "0b2aa5096d8623a1a339310a41388fc087e6d87e9d142f27b6fcf585730811fb",
+  "size": 1920992,
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-5/deck.pdf"
+ }
 }
