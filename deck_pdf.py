@@ -18,6 +18,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from urllib.parse import quote
 import threading
 import time
 
@@ -79,7 +80,7 @@ def convert_pptx_to_pdf(src, dest_pdf, profile_dir=None, timeout=900):
     try:
         prof = profile_dir or os.path.join(work, "lo-profile")
         os.makedirs(prof, exist_ok=True)
-        uri = "file:///" + prof.replace("\\", "/").lstrip("/")
+        uri = "file:///" + quote(prof.replace("\\", "/").lstrip("/"), safe="/:")
         cmd = [soffice, "-env:UserInstallation=" + uri, "--headless", "--nologo", "--nofirststartwizard", "--norestore",
                "--convert-to", "pdf", "--outdir", work, src]
         subprocess.run(cmd, check=False, timeout=timeout, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **_NOWIN)
