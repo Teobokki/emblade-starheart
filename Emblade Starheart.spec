@@ -16,7 +16,7 @@ def _collect(pkg):
         return [], [], []
 
 _d, _b, _h = [], [], []
-for _pkg in ():
+for _pkg in ('pypdfium2', 'pypdfium2_raw'):
     d, b, h = _collect(_pkg)
     _d += d
     _b += b
@@ -34,9 +34,10 @@ excl = ['matplotlib', 'scipy', 'pandas', 'IPython', 'pytest', 'torch', 'cv2', 't
         'PySide6.QtHttpServer', 'PySide6.QtLocation', 'PySide6.QtAxContainer', 'PySide6.QtMultimedia']
 a = Analysis(
     ['emblade_starheart.py'],
+    pathex=['tools'],
     datas=[('assets', 'assets')] + _d,
     binaries=_b,
-    hiddenimports=_h + ['slide_pack'],
+    hiddenimports=_h + ['slide_pack', 'owner_mode', 'publish_deck', 'pypdfium2', 'pypdfium2_raw'],
     excludes=excl,
     noarchive=False,
 )

@@ -14,12 +14,16 @@ import sys
 import tempfile
 
 import slide_pack
+try:
+    import owner_mode          # owner-only auto publish; inert unless this PC has the owner setup
+except Exception:
+    owner_mode = None
 import threading
 import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.3.0"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -846,6 +850,9 @@ class Main(QMainWindow):
 
         self.show_home()
         self._refresh()
+        self._owner = None
+        if owner_mode is not None and "--shots" not in sys.argv:
+            self._owner = owner_mode.start_if_owner()
 
     def _build_menus(self):
         mb = self.menuBar()
@@ -918,7 +925,18 @@ class Main(QMainWindow):
             self._pack_timer.timeout.connect(self._check_new_pack)
             self._pack_timer.start()
 
+    def _owner_status(self):
+        """Owner PC only: show what the background publisher is doing. Does nothing for players."""
+        try:
+            if owner_mode is not None and getattr(self, "_owner", None) is not None:
+                msgs = owner_mode.drain_messages()
+                if msgs:
+                    self.status.showMessage(msgs[-1] + "  \u00b7  " + COPYRIGHT, 20000)
+        except Exception:
+            pass
+
     def _check_new_pack(self):
+        self._owner_status()
         try:
             packs = slide_pack.cached_packs()
             if packs and packs[0][0] > self.deck_version:
