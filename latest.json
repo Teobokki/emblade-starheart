@@ -1,13 +1,13 @@
 {
-  "version": "1.3.1",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.3.1/Emblade-Starheart-Setup-1.3.1.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.3.1/Emblade-Starheart-Setup-1.3.1.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.3.1/Emblade-Starheart-Portable-1.3.1.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.3.1",
-  "sha256": "d91b214c8532d6f6f38fa2679f5816efbe440ab880f8301b81659fd5add03acc",
-  "size": 56134344,
-  "portable_sha256": "e5d4e665c6ace7f1e8e81951c5147db3c0c993c35cb551a35c3f42d748c69fcf",
-  "portable_size": 66418844,
+  "version": "1.4.0",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.4.0/Emblade-Starheart-Setup-1.4.0.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.4.0/Emblade-Starheart-Setup-1.4.0.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.4.0/Emblade-Starheart-Portable-1.4.0.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.4.0",
+  "sha256": "be2ca6203c1a819ade5626168f501701cf4cddcc4c6765eb746e57fe7957e657",
+  "size": 61668652,
+  "portable_sha256": "3b74379b142130bcfaab1ce658802e38645425a1a6febc42ffef334f29258180",
+  "portable_size": 71984160,
   "published": "2026-12-08",
-  "notes": "Emblade Starheart™ 1.3.1 — reliability fix for automatic slide publishing."
+  "notes": "Emblade Starheart™ 1.4.0 — the deck now renders live from a PDF, so every deck update shows up in the game."
 }
