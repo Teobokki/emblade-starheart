@@ -1,5 +1,5 @@
 {
- "deck_version": 6,
+ "deck_version": 7,
  "slide_count": 26,
  "dpi": 150,
  "published": "2026-12-08",
@@ -8,165 +8,165 @@
    "file": "slide-1.png",
    "sha256": "83f9f69163452f4665f45142acb90f60d075338c448a0e8934c45f002a046c12",
    "size": 793748,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-1.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-1.png"
   },
   {
    "file": "slide-2.png",
    "sha256": "63357fd4e0ecdd4a5b9a2da35f0a3f52fd563be8bfd5408a84be6294ee3b396d",
    "size": 118710,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-2.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-2.png"
   },
   {
    "file": "slide-3.png",
    "sha256": "db1313baa35ba55d3745d43d424f0876abb1039077b9925a06c5c165da8edc86",
    "size": 1364052,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-3.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-3.png"
   },
   {
    "file": "slide-4.png",
    "sha256": "4050feee56e597447a76665d1eadee7ae5028a8247d4dcb4398a45ab3cbe8f6b",
    "size": 1709002,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-4.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-4.png"
   },
   {
    "file": "slide-5.png",
    "sha256": "0c08e20f69141bc4abc9adeea00aa79c6d0aa2538b5f4d6201e143483cddd0d4",
    "size": 1701176,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-5.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-5.png"
   },
   {
    "file": "slide-6.png",
    "sha256": "4d32f519bbffbb3a57c90104e983b77f7607ec629fdeefb9911b60111497285d",
    "size": 1226736,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-6.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-6.png"
   },
   {
    "file": "slide-7.png",
    "sha256": "910b5e8e32cd4057af52fc270a257311ee5c832bc22eb3cf1dd42aa8060ad5e6",
    "size": 1428662,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-7.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-7.png"
   },
   {
    "file": "slide-8.png",
    "sha256": "bc0e58bd4762f042a12c9b15c6149e6a99d2eae16deda184673537674fb69019",
    "size": 1056507,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-8.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-8.png"
   },
   {
    "file": "slide-9.png",
    "sha256": "a5e44622814c4c88cd1b99c10f0194cd31fa0784e3207b950a3d3603755b42bb",
    "size": 1496261,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-9.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-9.png"
   },
   {
    "file": "slide-10.png",
    "sha256": "8c90587ca88fac522c5657e4a5fd9ea3e55cea9759142fe19db66f6d22f67e15",
    "size": 1134238,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-10.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-10.png"
   },
   {
    "file": "slide-11.png",
    "sha256": "8d2ee0ea5c306c3c1f95d1ae922c73981a3fb0541dab014905354330e90da63b",
    "size": 1511522,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-11.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-11.png"
   },
   {
    "file": "slide-12.png",
    "sha256": "590ac4bfedbf400c5f9e5b174b4609b87877c1879638c4bde8d41466bc24a8d1",
    "size": 1013997,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-12.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-12.png"
   },
   {
    "file": "slide-13.png",
    "sha256": "649f4a37e462f443b77123ce9bd57566fb1adb2498a2f82f5f65e2246458fe40",
    "size": 981171,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-13.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-13.png"
   },
   {
    "file": "slide-14.png",
    "sha256": "0df652fb9b2a2a7aae728dc304b7c87ecf008e3bc95f36fe625d3fed0418c7c1",
    "size": 1665250,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-14.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-14.png"
   },
   {
    "file": "slide-15.png",
    "sha256": "989c75bf301f6a90ced4f801dba488c07c0e2cb553f0d1d7180d5023bf86bd5a",
    "size": 1647965,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-15.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-15.png"
   },
   {
    "file": "slide-16.png",
    "sha256": "5089763d1d08b81138b4b978f9d7bdb7f605cd275a0c555ad3fd447b2411ec78",
    "size": 1614545,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-16.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-16.png"
   },
   {
    "file": "slide-17.png",
    "sha256": "92492c238fb94628a88d38b60303b1c6fe2ad4f774cf13be2f82e36693890bde",
    "size": 1441279,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-17.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-17.png"
   },
   {
    "file": "slide-18.png",
    "sha256": "9422140d299b3c5d82ef850e8535baeee442537fb60b0bc9deb6773f142aec10",
    "size": 1241832,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-18.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-18.png"
   },
   {
    "file": "slide-19.png",
    "sha256": "aece0c96bc62c2da91c8837251dcb13e0c37d79a4d23415a8afef888022bb725",
    "size": 1374283,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-19.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-19.png"
   },
   {
    "file": "slide-20.png",
    "sha256": "7895fe61ff0b55aded492cbcd06832cbf2a7f458c206bda8df0a789d26251c2f",
    "size": 1066123,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-20.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-20.png"
   },
   {
    "file": "slide-21.png",
    "sha256": "30f24bb6ba41e679193554212cc0cf1011f06f9b9c29384b580f3211bfd7dbc5",
    "size": 1611662,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-21.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-21.png"
   },
   {
    "file": "slide-22.png",
    "sha256": "8b6e5f2261e3a2392cf948381f814fdcf2ff4f7d3580d8fe4079a7eb7b9afb0f",
    "size": 989627,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-22.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-22.png"
   },
   {
    "file": "slide-23.png",
    "sha256": "f3c0cc3a7ac9f5c96794dc8d51b8f6ea7b3f78c1829f283d7eced4c1cb19d2bc",
    "size": 1301441,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-23.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-23.png"
   },
   {
    "file": "slide-24.png",
-   "sha256": "77d9e902db6183dd4daab6c23248d6706b42d2305ba18b2beb8ace746b7fcea8",
-   "size": 1009214,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-24.png"
+   "sha256": "f886af70af698ba90506d0cf83556dd1c20e01468661a8d79549e69b6526addd",
+   "size": 1746423,
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-24.png"
   },
   {
    "file": "slide-25.png",
    "sha256": "83f9f69163452f4665f45142acb90f60d075338c448a0e8934c45f002a046c12",
    "size": 793748,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-25.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-25.png"
   },
   {
    "file": "slide-26.png",
    "sha256": "93993eed4d17a90fbb8b9a3f70713fa7143556710c0ee4ec88f838a998debb27",
    "size": 118813,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/slide-26.png"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/slide-26.png"
   }
  ],
  "pages": 26,
  "pdf": {
   "file": "deck.pdf",
-  "sha256": "d37cad947fbdbc5d14be17e4bcd0e347217d2edd8486370d280c27746bf09083",
-  "size": 2036237,
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-6/deck.pdf"
+  "sha256": "b30048836faed29c2d18090de2f78af77130d14d1348719fb7b088d4f1c001a5",
+  "size": 2056555,
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/deck-7/deck.pdf"
  },
- "source_sha256": "d10a98ee828f42ae72f821e26efccb2f3879eae620bc482979159040dbd3f54d"
+ "source_sha256": "e3a7b5693d202b8b1b716b03096c62b26255ab440109fa47157a343a3f8215a5"
 }
