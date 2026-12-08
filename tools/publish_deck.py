@@ -27,6 +27,7 @@ ROOT = os.path.dirname(HERE) if os.path.basename(HERE).lower() == "tools" else H
 sys.path.insert(0, ROOT)
 sys.path.insert(0, HERE)
 import slide_pack  # noqa: E402
+import deck_pdf  # noqa: E402
 
 REPO = "Teobokki/emblade-starheart"
 PUBLISH_ACCOUNT = "Teobokki"
@@ -84,18 +85,23 @@ def tie_children_to_this_process():
 
 
 def find_soffice():
-    cands = [os.environ.get("EMBLADE_SOFFICE"), shutil.which("soffice"), shutil.which("soffice.exe")]
-    if os.name == "nt":
-        if os.path.isdir(os.path.join(HERE, "LibreOffice")):
-            cands += glob.glob(os.path.join(HERE, "LibreOffice", "**", "program", "soffice.exe"), recursive=True)
-        for base in (os.environ.get("ProgramFiles"), os.environ.get("ProgramFiles(x86)"),
-                     os.path.join(os.environ.get("LOCALAPPDATA", ""), "Programs")):
-            if base:
-                cands.append(os.path.join(base, "LibreOffice", "program", "soffice.exe"))
-    for c in cands:
-        if c and os.path.isfile(c):
-            return c
-    return None
+    return deck_pdf.find_soffice()
+
+
+def make_official_pdf(src, dest_pdf):
+    """pptx (or pdf) -> metadata-stripped official PDF at dest_pdf. LibreOffice does the conversion."""
+    work = tempfile.mkdtemp(prefix="emblade-deck-")
+    try:
+        if src.lower().endswith(".pdf"):
+            raw = src
+        else:
+            raw = os.path.join(work, "deck.pdf")
+            deck_pdf.convert_pptx_to_pdf(src, raw, profile_dir=os.environ.get("EMBLADE_LO_PROFILE") or None)
+        os.makedirs(os.path.dirname(os.path.abspath(dest_pdf)), exist_ok=True)
+        deck_pdf.strip_pdf(raw, dest_pdf)
+        return dest_pdf
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
 
 
 def rasterize(pdf, work):
@@ -238,7 +244,7 @@ def current_manifest():
         return {}
 
 
-def build_manifest(pngs, version, source_sha=None):
+def build_manifest(pngs, version, source_sha=None, pdf=None):
     slides = []
     for i, p in enumerate(pngs, 1):
         slides.append({
@@ -249,6 +255,10 @@ def build_manifest(pngs, version, source_sha=None):
         })
     m = {"deck_version": version, "slide_count": len(slides), "dpi": DPI,
          "published": time.strftime("%Y-%m-%d"), "slides": slides}
+    if pdf:
+        m["pages"] = len(slides)
+        m["pdf"] = {"file": "deck.pdf", "sha256": slide_pack.sha256_file(pdf), "size": os.path.getsize(pdf),
+                    "url": "https://github.com/%s/releases/download/deck-%d/deck.pdf" % (REPO, version)}
     if source_sha:
         m["source_sha256"] = source_sha     # extra key, ignored by the app; lets publishers skip an unchanged deck
     return m
@@ -281,21 +291,29 @@ def release_exists(tag):
     return subprocess.run(["gh", "release", "view", tag, "--repo", REPO], capture_output=True, **_NOWIN).returncode == 0
 
 
-def publish(deck, version=None, dry_run=False, bundle=False, source_sha=None, log=print, on_rendered=None):
-    """Render `deck` and publish it as the next official slide pack. Returns (version, slide_count)."""
+def publish(deck, version=None, dry_run=False, bundle=False, source_sha=None, log=print, on_rendered=None,
+            official_pdf=None):
+    """Publish `deck` (pptx or pdf) as the next official deck: a metadata-stripped PDF plus PNG slide packs
+    (the PNGs keep older app versions working). Returns (version, slide_count). Never uploads the pptx."""
     if not dry_run:
         require_publisher()
     version = version or (current_manifest_version() + 1)
     out = os.path.join(BUILD_ROOT, "deck-%d" % version)
-    pngs = render(os.path.abspath(deck), out)
-    m = build_manifest(pngs, version, source_sha)
+    os.makedirs(out, exist_ok=True)
+    pdf = os.path.join(out, "deck.pdf")
+    if official_pdf:
+        shutil.copyfile(official_pdf, pdf)               # already built and stripped by the caller
+    else:
+        make_official_pdf(os.path.abspath(deck), pdf)
+    pngs = render(pdf, out)
+    m = build_manifest(pngs, version, source_sha, pdf=pdf)
     mpath = os.path.join(out, "slides.json")
     with open(mpath, "w", encoding="utf-8") as f:
         json.dump(m, f, indent=1)
         f.write("\n")
     log("deck-%d: %d slides rendered to %s" % (version, len(pngs), out))
     if on_rendered:
-        on_rendered(version, pngs, m)      # lets the caller show the new slides before the upload finishes
+        on_rendered(version, pngs, m)
     if bundle:
         b = os.path.join(ROOT, "assets", "slides")
         for f in glob.glob(os.path.join(b, "slide-*.png")):
@@ -304,16 +322,22 @@ def publish(deck, version=None, dry_run=False, bundle=False, source_sha=None, lo
             shutil.copyfile(p, os.path.join(b, os.path.basename(p)))
         with open(os.path.join(b, "deck.json"), "w", encoding="utf-8") as f:
             json.dump({"deck_version": version, "slide_count": len(pngs)}, f)
+        d = os.path.join(ROOT, "assets", "deck")
+        os.makedirs(d, exist_ok=True)
+        shutil.copyfile(pdf, os.path.join(d, "official.pdf"))
+        with open(os.path.join(d, "deck.json"), "w", encoding="utf-8") as f:
+            json.dump({"deck_version": version, "slide_count": len(pngs), "sha256": m["pdf"]["sha256"]}, f)
         log("bundled deck replaced")
     if dry_run:
         return version, len(pngs)
     tag = "deck-%d" % version
+    files = [pdf] + pngs
     if release_exists(tag):          # a previous attempt died after creating the release: finish it
-        run(["gh", "release", "upload", tag, "--repo", REPO, "--clobber"] + pngs)
+        run(["gh", "release", "upload", tag, "--repo", REPO, "--clobber"] + files)
     else:
-        notes = "Official Emblade Starheart slide pack, deck %d (%d slides). Used by the app's automatic slide update." % (version, len(pngs))
-        run(["gh", "release", "create", tag, "--repo", REPO, "--title", "Emblade Starheart slide pack %d" % version,
-             "--notes", notes, "--latest=false"] + pngs)
+        notes = "Official Emblade Starheart deck %d (%d slides): the deck PDF plus slide images. Used by the app's automatic deck update." % (version, len(pngs))
+        run(["gh", "release", "create", tag, "--repo", REPO, "--title", "Emblade Starheart deck %d" % version,
+             "--notes", notes, "--latest=false"] + files)
     put_manifest(mpath, version, len(pngs))
     log("published %s and slides.json" % tag)
     return version, len(pngs)

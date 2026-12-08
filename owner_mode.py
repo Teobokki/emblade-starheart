@@ -5,9 +5,9 @@ Off for everybody. It turns on only on a PC that has BOTH
   * the GitHub CLI signed in as the publishing account (Teobokki).
 There is no UI, no file picker and no way for a player to load a deck. While on, a background
 thread follows the newest-saved Emblade deck (.pptx), waits for the file to be stable and readable,
-renders it with LibreOffice at 150 dpi (metadata stripped), shows the new slides in the app
-straight away (as the newest cached pack) and publishes a deck-N release + slides.json exactly
-like tools/publish_deck.py. The raw .pptx is never uploaded. Every failure is logged and retried;
+converts it to a PDF with LibreOffice (owner\\live\\deck.pdf + live.json), which the open game picks
+up within seconds and renders live, then publishes the metadata-stripped PDF (and slide images for
+older apps) as a deck-N release + slides.json via tools/publish_deck.py. The raw .pptx is never uploaded. Every failure is logged and retried;
 nothing here can stop the app.
 
 (C)2026 EX INC./STUDIO GHIBLI INC. 2026 LIMITED
@@ -269,18 +269,62 @@ def stable_copy(path, dst, min_age):
     return slide_pack.sha256_file(dst)
 
 
-def install_pack(version, pngs, manifest):
-    """Put the new slides in the app's pack cache so the viewer shows them straight away."""
-    final = slide_pack._pack_dir(version)
-    tmp = final + ".tmp"
-    shutil.rmtree(tmp, ignore_errors=True)
-    os.makedirs(tmp, exist_ok=True)
-    for p in pngs:
-        shutil.copyfile(p, os.path.join(tmp, os.path.basename(p)))
-    with open(os.path.join(tmp, "pack.json"), "w", encoding="utf-8") as f:
-        json.dump(slide_pack.validate_manifest(manifest), f, indent=1)
-    shutil.rmtree(final, ignore_errors=True)
-    os.rename(tmp, final)
+def live_dir():
+    d = os.path.join(owner_dir(), "live")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def read_live():
+    """The owner's live deck {pdf, sha256, slide_count, source_sha256, built} if it is complete, else None."""
+    try:
+        d = _read_json(os.path.join(live_dir(), "live.json"))
+        pdf = os.path.join(live_dir(), "deck.pdf")
+        if d.get("sha256") and os.path.isfile(pdf) and slide_pack.sha256_file(pdf) == d["sha256"]:
+            d["pdf"] = pdf
+            return d
+    except Exception:
+        pass
+    return None
+
+
+def live_stamp():
+    """Cheap change marker for the GUI's timer (mtime of live.json); 0 when there is no live deck."""
+    try:
+        return os.stat(os.path.join(live_dir(), "live.json")).st_mtime_ns
+    except OSError:
+        return 0
+
+
+def build_live(snap, source_sha, log=None):
+    """Convert the saved pptx snapshot to the metadata-stripped PDF the game renders. Returns the live dict."""
+    import deck_pdf
+    raw = os.path.join(owner_dir(), "work", "raw.pdf")
+    prof = os.path.join(owner_dir(), "lo-profile")
+    try:
+        try:
+            deck_pdf.convert_pptx_to_pdf(snap, raw, profile_dir=prof)
+        except Exception:
+            shutil.rmtree(prof, ignore_errors=True)      # a damaged profile must not block the owner
+            deck_pdf.convert_pptx_to_pdf(snap, raw, profile_dir=prof)
+        new_pdf = os.path.join(live_dir(), "deck.pdf")
+        tmp = new_pdf + ".new"
+        deck_pdf.strip_pdf(raw, tmp)
+        sha = slide_pack.sha256_file(tmp)
+        count = deck_pdf.page_count(tmp)
+        os.replace(tmp, new_pdf)
+        info = {"sha256": sha, "slide_count": count, "source_sha256": source_sha, "built": int(time.time())}
+        jtmp = os.path.join(live_dir(), "live.json.new")
+        with open(jtmp, "w", encoding="utf-8") as f:
+            json.dump(info, f)
+        os.replace(jtmp, os.path.join(live_dir(), "live.json"))      # written last: the GUI keys off it
+        info["pdf"] = new_pdf
+        return info
+    finally:
+        try:
+            os.remove(raw)
+        except OSError:
+            pass
 
 
 class Owner(threading.Thread):
@@ -395,6 +439,19 @@ class Owner(threading.Thread):
             return
         if not sha:
             return
+        live = read_live()
+        if not live or live.get("source_sha256") != sha:
+            self.say("Deck saved in %s - updating the game..." % os.path.basename(path))
+            publish_deck.RENDER_LOG[0] = self.log.info
+            try:
+                live = build_live(snap, sha, self.log.info)
+            except BaseException:
+                self.fails += 1
+                self.log.exception("could not build the live deck (attempt %d)", self.fails)
+                self.say("Could not update the game from the saved deck; retrying")
+                self.retry_at = time.time() + min(300, 20 * (2 ** min(self.fails, 4)))
+                return
+            self.say("Game updated: %d slides" % live["slide_count"])
         if sha in self.known_shas() and not self.cfg.get("force"):
             self.log.info("deck unchanged since the last published one (%s...); nothing to publish", sha[:8])
             self.done_sig = sig
@@ -404,26 +461,21 @@ class Owner(threading.Thread):
             self.log.info("new deck saved but GitHub is not signed in as %s; waiting", PUBLISHER)
             return
         if not self.dry_run:
-            live = publish_deck.current_manifest()
-            if str(live.get("source_sha256") or "").lower() == sha:
-                self.log.info("live pack already built from this deck; nothing to publish")
+            lm = publish_deck.current_manifest()
+            if str(lm.get("source_sha256") or "").lower() == sha and lm.get("pdf"):
+                self.log.info("live official deck already built from this deck; nothing to publish")
                 self.state["last_sha256"] = sha
                 self._save_state()
                 self.done_sig = sig
                 return
-        self.say("New slides saved in %s - rendering..." % os.path.basename(path))
-        publish_deck.RENDER_LOG[0] = self.log.info
+        self.say("Publishing the deck for players...")
         try:
-            def shown(version, pngs, manifest):
-                install_pack(version, pngs, manifest)
-                self.say("Showing deck %d (%d slides)" % (version, len(pngs)))
-
             version, count = publish_deck.publish(snap, dry_run=self.dry_run, source_sha=sha, log=self.log.info,
-                                                  on_rendered=None if (self.dry_run and not self.cfg.get("show_in_dry_run")) else shown)
-        except BaseException as e:
+                                                  official_pdf=live["pdf"])
+        except BaseException:
             self.fails += 1
             self.log.exception("publish failed (attempt %d)", self.fails)
-            self.say("Slide publish failed; retrying")
+            self.say("Deck publish failed; retrying")
             self.retry_at = time.time() + min(900, 60 * (2 ** min(self.fails, 4)))
             return
         if not self.dry_run:
@@ -436,7 +488,7 @@ class Owner(threading.Thread):
         if self.dry_run:
             self.say("Dry run: rendered deck %d (%d slides), nothing published" % (version, count))
         else:
-            self.say("Emblade Starheart\u2122 slides published (deck %d)" % version)
+            self.say("Emblade Starheart\u2122 deck published (deck %d)" % version)
 
 
 _lock_handle = None

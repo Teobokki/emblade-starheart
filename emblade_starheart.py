@@ -14,6 +14,7 @@ import sys
 import tempfile
 
 import slide_pack
+import deck_pdf
 try:
     import owner_mode          # owner-only auto publish; inert unless this PC has the owner setup
 except Exception:
@@ -23,12 +24,12 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.4.0"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
-SLIDE_COUNT = 23
+SLIDE_COUNT = 25
 DECK_NAME = "Emblade Starheart"
 
 # Dark palette with a soft coral accent from the app icon. Flat, no glow.
@@ -447,7 +448,7 @@ def run_startup_update_check(app, force_shots=False):
     def work():
         box[0] = check_update_sync(timeout=10)
         try:
-            slide_pack.sync_slides(USER_AGENT, bundled_deck_version(), timeout=8)
+            slide_pack.sync_pdf(USER_AGENT, bundled_deck_version(), timeout=8)
         except Exception:
             pass
 
@@ -669,6 +670,18 @@ def bundled_deck_version():
     return slide_pack.bundled_deck_version(bundled_dir())
 
 
+def bundled_pdf():
+    return res_path("assets", "deck", "official.pdf")
+
+
+def bundled_slide_count():
+    try:
+        with open(os.path.join(bundled_dir(), "deck.json"), encoding="utf-8") as f:
+            return int(json.load(f).get("slide_count") or SLIDE_COUNT)
+    except Exception:
+        return SLIDE_COUNT
+
+
 
 class HomePage(QWidget):
     start = Signal()
@@ -733,6 +746,7 @@ class Main(QMainWindow):
         self.pixmaps = []
         self._external_path = None
         self._updated = False
+        self._owner = None
         self._load_bundled_pixmaps()
 
         root = QWidget()
@@ -897,7 +911,8 @@ class Main(QMainWindow):
         return max(1, len(self.pixmaps))
 
     def _source_label(self):
-        return DECK_NAME
+        src = getattr(self, "_source", None)
+        return DECK_NAME + ("  \u00b7  live deck" if src and src.get("kind") == "live" else "")
 
     def _apply_title(self):
         self.setWindowTitle(APP)
@@ -912,18 +927,80 @@ class Main(QMainWindow):
             out.append(pm)
         return out
 
+    # ---- the deck is a PDF, drawn live ---------------------------------------------------------
+    def _choose_source(self):
+        """Newest deck document: the owner's live PDF (owner PC), else the newest verified official PDF,
+        else the PDF bundled in the app. Returns {kind, pdf, sha, version}."""
+        if owner_mode is not None and getattr(self, "_owner", None) is not None:
+            try:
+                live = owner_mode.read_live()
+                if live:
+                    return {"kind": "live", "pdf": live["pdf"], "sha": live["sha256"], "version": 0}
+            except Exception:
+                pass
+        pdf, ver, kind = slide_pack.best_pdf(bundled_pdf(), bundled_deck_version())
+        if not os.path.isfile(pdf):
+            return None
+        return {"kind": kind, "pdf": pdf, "sha": deck_pdf.sha256_file(pdf), "version": ver}
+
     def _load_bundled_pixmaps(self):
-        paths, ver, source = slide_pack.best_slides(bundled_dir(), SLIDE_COUNT, bundled_deck_version())
+        """Startup: show the bundled slide images straight away, then render the newest deck PDF."""
+        n = bundled_slide_count()
+        paths = [os.path.join(bundled_dir(), "slide-%d.png" % i) for i in range(1, n + 1)]
         self.pixmaps = self._pixmaps_from_paths(paths)
-        self.deck_version = ver
+        self.deck_version = bundled_deck_version()
         self._updated = False
         self._external_path = None
-        # A slide pack still downloading at startup is picked up as soon as it lands.
+        self._shown_sha = None
+        self._source = None
+        self._render = None
+        self._render_src = None
+        self._live_stamp = None
         if not hasattr(self, "_pack_timer"):
             self._pack_timer = QTimer(self)
-            self._pack_timer.setInterval(3000)
+            self._pack_timer.setInterval(2000)
             self._pack_timer.timeout.connect(self._check_new_pack)
             self._pack_timer.start()
+        self._start_deck_load()
+
+    def _start_deck_load(self):
+        """Show the newest deck: from the page cache at once, else render it on a background thread."""
+        try:
+            src = self._choose_source()
+        except Exception:
+            src = None
+        if not src or src["sha"] == self._shown_sha:
+            return
+        pages = deck_pdf.cached_pages(src["sha"])
+        if pages:
+            self._apply_pages(pages, src)
+            return
+        if self._render is not None and self._render_src and self._render_src["sha"] == src["sha"]:
+            return
+        self._render_src = src
+        self._render = deck_pdf.BackgroundRender(src["pdf"], src["sha"])
+        self._render.start()
+        try:
+            if self.stack.currentIndex() == 1:
+                self.status.showMessage("Preparing slides from the deck\u2026  \u00b7  " + COPYRIGHT, 8000)
+        except Exception:
+            pass          # window not built yet (startup)
+
+    def _apply_pages(self, paths, src):
+        keep = getattr(self, "index", 1)
+        first = self._shown_sha is None
+        self.pixmaps = self._pixmaps_from_paths(paths)
+        self._shown_sha = src["sha"]
+        self._source = src
+        self.deck_version = src.get("version") or self.deck_version
+        self.index = max(1, min(keep, self.slide_count()))
+        if hasattr(self, "thumbs"):
+            self._rebuild_thumbs()
+            if self.present_win is not None:
+                self.present_win.set_pixmaps(self.pixmaps, self.index)
+            self._refresh()
+            if not first:
+                self.status.showMessage("Deck updated: %d slides  \u00b7  %s" % (self.slide_count(), COPYRIGHT), 8000)
 
     def _owner_status(self):
         """Owner PC only: show what the background publisher is doing. Does nothing for players."""
@@ -938,27 +1015,33 @@ class Main(QMainWindow):
     def _check_new_pack(self):
         self._owner_status()
         try:
-            packs = slide_pack.cached_packs()
-            if packs and packs[0][0] > self.deck_version:
-                self.reload_slides()
-                self.status.showMessage("Emblade Starheart\u2122 slides updated  \u00b7  " + COPYRIGHT)
+            r = self._render
+            if r is not None and r.done.is_set():
+                self._render = None
+                src = self._render_src
+                if r.error:
+                    self.status.showMessage("Could not draw the deck: %s" % r.error[:120], 15000)
+                    self._failed_sha = src["sha"]
+                else:
+                    pages = deck_pdf.cached_pages(src["sha"])
+                    if pages:
+                        self._apply_pages(pages, src)
+            if self._render is None:
+                src = self._choose_source()
+                if src and src["sha"] != self._shown_sha and src["sha"] != getattr(self, "_failed_sha", None):
+                    self._start_deck_load()
         except Exception:
             pass
 
     def reload_slides(self):
-        """Re-read the best available slides (cached official pack or bundled deck)."""
-        keep = self.index
-        self._load_bundled_pixmaps()
-        self.index = max(1, min(keep, self.slide_count()))
-        self._rebuild_thumbs()
-        if self.present_win is not None:
-            self.present_win.set_pixmaps(self.pixmaps, self.index)
-        self._refresh()
+        """Re-check which deck PDF is newest and show it (renders in the background if needed)."""
+        self._failed_sha = None
+        self._start_deck_load()
 
     def sync_slides_with_dialog(self):
-        """Check the official slide manifest and download a newer pack. Returns ('updated'|'current'|'error', v)."""
-        return self._busy("Checking for new slides\u2026",
-                          lambda progress: slide_pack.sync_slides(USER_AGENT, self.deck_version, progress=progress))
+        """Check the official manifest and download a newer deck PDF. Returns ('updated'|'current'|'error', v)."""
+        return self._busy("Checking for a new deck\u2026",
+                          lambda progress: slide_pack.sync_pdf(USER_AGENT, self.deck_version, progress=progress))
 
     def _rebuild_thumbs(self):
         self.thumbs.rebuild(self.pixmaps)
@@ -1002,7 +1085,15 @@ class Main(QMainWindow):
         sst, _sv = self.sync_slides_with_dialog()
         slides_updated = sst == "updated"
         if slides_updated:
-            self.reload_slides()
+            try:
+                src = self._choose_source()
+                if src and src["sha"] != self._shown_sha:
+                    pages = self._busy("Preparing the new slides\u2026",
+                                       lambda progress: deck_pdf.ensure_pages(src["pdf"], src["sha"], progress))
+                    if pages:
+                        self._apply_pages(pages, src)
+            except Exception as e:
+                QMessageBox.warning(self, APP, "Could not draw the new deck.\n%s" % e)
         # 2) app update (latest.json)
         QApplication.setOverrideCursor(Qt.WaitCursor)
         QApplication.processEvents()

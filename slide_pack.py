@@ -88,7 +88,33 @@ def validate_manifest(m):
         if ".." in url or not (url.startswith(ASSET_PREFIX) or _test_url_ok(url)):
             raise ValueError("url")
         out.append({"file": name, "sha256": sha, "url": url})
-    return {"deck_version": ver, "slide_count": len(out), "slides": out}
+    cleaned = {"deck_version": ver, "slide_count": len(out), "slides": out}
+    pdf = _validate_pdf_entry(m.get("pdf"))
+    if pdf:
+        cleaned["pdf"] = pdf
+    return cleaned
+
+
+MAX_PDF_BYTES = 150 * 1024 * 1024
+
+
+def _validate_pdf_entry(p):
+    """The official deck PDF of a manifest: {file, sha256, size, url} or None (old manifests have none)."""
+    try:
+        if not isinstance(p, dict):
+            return None
+        sha = str(p.get("sha256") or "").lower()
+        url = str(p.get("url") or "")
+        size = int(p.get("size") or 0)
+        if str(p.get("file") or "") != "deck.pdf" or not re.fullmatch(r"[0-9a-f]{64}", sha):
+            return None
+        if ".." in url or not (url.startswith(ASSET_PREFIX) or _test_url_ok(url)):
+            return None
+        if size < 100 or size > MAX_PDF_BYTES:
+            return None
+        return {"file": "deck.pdf", "sha256": sha, "size": size, "url": url}
+    except Exception:
+        return None
 
 
 def fetch_manifest(user_agent, timeout=10, url=None):
@@ -203,3 +229,109 @@ def prune_old_packs(keep_version):
     for ver, d, _ in cached_packs():
         if ver < keep_version:
             shutil.rmtree(d, ignore_errors=True)
+
+
+# ---- official deck as a PDF (1.4.0): downloaded, verified, cached; the app renders it live ------------
+def pdf_root():
+    return os.path.join(os.path.dirname(app_data_dir()), "pdfdecks")
+
+
+_verified = {}
+
+
+def _file_sha_memo(path):
+    st = os.stat(path)
+    key = (path, st.st_size, st.st_mtime)
+    if key not in _verified:
+        if len(_verified) > 20:
+            _verified.clear()
+        _verified[key] = sha256_file(path)
+    return _verified[key]
+
+
+def _pdf_pack_ok(d):
+    try:
+        with open(os.path.join(d, "pack.json"), encoding="utf-8") as f:
+            m = validate_manifest(json.load(f))
+        entry = m.get("pdf")
+        path = os.path.join(d, "deck.pdf")
+        if entry and os.path.isfile(path) and os.path.getsize(path) == entry["size"] and _file_sha_memo(path) == entry["sha256"]:
+            return m
+    except Exception:
+        pass
+    return None
+
+
+def cached_pdfs():
+    """Verified cached official PDFs, newest first: [(version, pdf_path, sha256, manifest)]."""
+    root = pdf_root()
+    out = []
+    try:
+        names = os.listdir(root)
+    except Exception:
+        return out
+    for name in names:
+        mm = re.fullmatch(r"deck-(\d+)", name)
+        if not mm:
+            continue
+        d = os.path.join(root, name)
+        pm = _pdf_pack_ok(d)
+        if pm and pm["deck_version"] == int(mm.group(1)):
+            out.append((pm["deck_version"], os.path.join(d, "deck.pdf"), pm["pdf"]["sha256"], pm))
+    out.sort(key=lambda x: -x[0])
+    return out
+
+
+def best_pdf(bundled_pdf, bundled_version):
+    """(path, version, source) of the newest verified official PDF: a cached download beats the bundled deck."""
+    for ver, path, sha, _m in cached_pdfs():
+        if ver > bundled_version:
+            return path, ver, "cache"
+    return bundled_pdf, bundled_version, "bundled"
+
+
+def download_pdf(manifest, user_agent, timeout=60, progress=None):
+    entry = manifest.get("pdf")
+    if not entry:
+        raise ValueError("no pdf in manifest")
+    final = os.path.join(pdf_root(), "deck-%d" % int(manifest["deck_version"]))
+    if _pdf_pack_ok(final):
+        return final
+    tmp = final + ".tmp"
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp, exist_ok=True)
+    try:
+        if progress:
+            progress(0, 1, "Downloading the official deck\u2026")
+        data = _http_get(entry["url"], user_agent, timeout)
+        if len(data) != entry["size"] or hashlib.sha256(data).hexdigest() != entry["sha256"] or not data.startswith(b"%PDF"):
+            raise ValueError("the deck did not match its checksum")
+        with open(os.path.join(tmp, "deck.pdf"), "wb") as f:
+            f.write(data)
+        with open(os.path.join(tmp, "pack.json"), "w", encoding="utf-8") as f:
+            json.dump(manifest, f, indent=1)
+        shutil.rmtree(final, ignore_errors=True)
+        os.rename(tmp, final)
+        for ver, path, _sha, _m in cached_pdfs()[2:]:
+            shutil.rmtree(os.path.dirname(path), ignore_errors=True)
+        if progress:
+            progress(1, 1, "Done")
+        return final
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def sync_pdf(user_agent, current_version, timeout=10, progress=None, url=None):
+    """Check the manifest and download a newer official PDF. ('updated', v) | ('current', v) | ('error', msg)."""
+    try:
+        m = fetch_manifest(user_agent, timeout=timeout, url=url)
+    except Exception as e:
+        return "error", str(getattr(e, "reason", None) or e)
+    if not m.get("pdf") or m["deck_version"] <= current_version:
+        return "current", current_version
+    try:
+        download_pdf(m, user_agent, timeout=max(timeout, 60), progress=progress)
+    except Exception as e:
+        return "error", str(getattr(e, "reason", None) or e)
+    return "updated", m["deck_version"]
