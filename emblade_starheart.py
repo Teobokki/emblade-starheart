@@ -13,6 +13,7 @@ import ssl
 import sys
 import tempfile
 
+import shutil
 import slide_pack
 import deck_pdf
 try:
@@ -24,25 +25,25 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.5.0"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
 UPDATE_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % REPO
-SLIDE_COUNT = 25
+SLIDE_COUNT = 26
 DECK_NAME = "Emblade Starheart"
 
-# Dark palette with a soft coral accent from the app icon. Flat, no glow.
-BG = "#0C0D10"
-PANEL = "#15171B"
-CARD = "#1C1F24"
-BORDER = "#2B2F36"
-TXT = "#F4F4F2"
-MUT = "#9DA1A8"
-DIM = "#6F737A"
-ACC = "#E9A08F"
-ACC_DN = "#C47F6F"
-ACC_UP = "#F2B7A9"
+# Cinematic dark palette shared with AGE OF CHICS (flat, no glow): near-black panels, EX gold accent.
+BG = "#0B0B0D"
+PANEL = "#141416"
+CARD = "#1B1B1E"
+BORDER = "#2A2A2E"
+TXT = "#F4F4F0"
+MUT = "#9A9A94"
+DIM = "#6E6E68"
+ACC = "#F5A804"
+ACC_DN = "#C48403"
+ACC_UP = "#FFC43A"
 DANGER = "#C44A3A"
 
 from PySide6.QtCore import Qt, QTimer, QUrl, QSize, QEvent, Signal, QObject, QEventLoop, QThread, QPoint
@@ -53,7 +54,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QMessageBox, QStackedWidget, QDialog, QProgressBar, QSizePolicy,
-    QFrame, QScrollArea, QStatusBar, QMenuBar, QMenu,
+    QFrame, QScrollArea, QStatusBar, QMenuBar, QMenu, QFileDialog, QLineEdit,
 )
 
 
@@ -99,7 +100,7 @@ def load_app_icon():
 
 
 def update_game_icon():
-    """Flat download-arrow icon in the EX coral accent. No glow."""
+    """Flat download-arrow icon in the EX gold accent. No glow."""
     from PySide6.QtCore import QPoint, QRectF
     from PySide6.QtGui import QPainterPath, QBrush
     icon = QIcon()
@@ -175,37 +176,39 @@ QLabel#splashTitle { color: %s; font-size: 16px; font-weight: 700; letter-spacin
 QLabel#splashMsg { color: %s; font-size: 13px; }
 QLabel#counter { color: %s; font-size: 13px; font-weight: 700; letter-spacing: 1px; }
 QPushButton {
-  background: %s; color: %s; border: 1px solid %s; border-radius: 2px;
-  padding: 8px 16px; font-weight: 700; letter-spacing: 1px; outline: none;
+  background: %s; color: %s; border: 1px solid %s; border-radius: 17px;
+  padding: 0 20px; min-height: 34px; font-weight: 700; letter-spacing: 1px; outline: none;
 }
 QPushButton:hover { background: %s; border-color: %s; }
 QPushButton:pressed { background: %s; }
 QPushButton:disabled { color: %s; border-color: %s; background: %s; }
 QPushButton#accent {
-  background: %s; color: #111; border: 1px solid %s; padding: 10px 28px;
-  font-size: 14px; letter-spacing: 2px;
+  background: %s; color: #111; border: 1px solid %s; border-radius: 22px; padding: 0 34px;
+  min-height: 44px; font-size: 14px; letter-spacing: 2px;
 }
 QPushButton#accent:hover { background: %s; }
 QPushButton#accent:pressed { background: %s; }
 QPushButton#flat {
-  background: transparent; color: %s; border: 1px solid %s; padding: 7px 14px;
+  background: transparent; color: %s; border: 1px solid %s; border-radius: 17px; padding: 0 18px;
+  min-height: 34px;
 }
 QPushButton#flat:hover { color: %s; border-color: %s; }
 QPushButton#navbtn {
-  background: %s; color: %s; border: 1px solid %s; min-width: 44px; padding: 8px 14px;
-  font-size: 16px;
+  background: %s; color: %s; border: 1px solid %s; border-radius: 19px; min-width: 52px; min-height: 38px;
+  padding: 0 14px; font-size: 16px;
 }
 QPushButton#thumb {
-  background: transparent; border: 2px solid %s; border-radius: 0; padding: 0;
+  background: transparent; border: 2px solid %s; border-radius: 7px; padding: 0;
 }
 QPushButton#thumb:hover { border-color: %s; }
 QPushButton#thumb[current="true"] { border-color: %s; }
 QProgressBar { background: %s; border: 0; border-radius: 0; max-height: 3px; min-height: 3px; }
 QProgressBar::chunk { background: %s; }
 QMenuBar { background: %s; color: %s; border: 0; }
-QMenuBar::item { background: transparent; padding: 6px 10px; }
+QMenuBar::item { background: transparent; padding: 6px 10px; border-radius: 8px; }
 QMenuBar::item:selected { background: %s; }
-QMenu { background: %s; color: %s; border: 1px solid %s; }
+QMenu { background: %s; color: %s; border: 1px solid %s; border-radius: 10px; padding: 4px; }
+QMenu::item { padding: 6px 18px; border-radius: 6px; }
 QMenu::item:selected { background: %s; }
 QStatusBar { background: %s; color: %s; border: 0; }
 QScrollArea { border: 0; background: %s; }
@@ -228,7 +231,7 @@ QMessageBox { background: %s; }
     TXT,
     CARD, TXT, BORDER,
     "#222226", ACC,
-    "#101114",
+    "#101012",
     DIM, BORDER, PANEL,
     ACC, ACC,
     ACC_UP,
@@ -256,9 +259,159 @@ QMessageBox { background: %s; }
 
 
 QSS += """
-QWidget#home { background: transparent; }
-QWidget#home QLabel { background: transparent; }
-"""
+QLabel { background: transparent; }
+QLineEdit { background: %s; color: %s; border: 1px solid %s; border-radius: 17px; padding: 0 14px; min-height: 34px;
+  selection-background-color: %s; selection-color: #111; }
+QLineEdit:focus { border-color: %s; }
+QLabel#mediatitle { color: %s; font-size: 26px; font-weight: 700; letter-spacing: 2px; }
+QWidget#mediarow { background: %s; border: 1px solid %s; border-radius: 14px; }
+QWidget#mediarow QLabel { background: transparent; }
+QDialog#appdlg, QMessageBox { background: %s; }
+QLabel#dlgtitle { color: %s; font-size: 16px; font-weight: 700; letter-spacing: 1px; }
+QLabel#dlgtext { color: %s; font-size: 13px; }
+QMessageBox QLabel { color: %s; background: transparent; font-size: 13px; }
+QMessageBox QPushButton, QDialog#appdlg QPushButton { min-width: 96px; }
+QProgressBar { border-radius: 2px; }
+QProgressBar::chunk { border-radius: 2px; }
+""" % (CARD, TXT, BORDER, ACC, ACC, TXT, PANEL, BORDER, BG, TXT, MUT, TXT)
+
+def emblem_pixmap(size):
+    return QPixmap(res_path("assets", "emblem.png")).scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+
+def notify(parent, text, warn=False):
+    """Message dialog in the app's AOC-style look: gold emblem tile, flat buttons."""
+    m = QMessageBox(parent)
+    m.setWindowTitle(APP)
+    m.setWindowIcon(load_app_icon())
+    m.setIconPixmap(emblem_pixmap(56))
+    m.setText(text)
+    m.setStandardButtons(QMessageBox.Ok)
+    m.exec()
+
+
+def _ask_widget(parent, text, yes="Yes", no="No"):
+    m = QMessageBox(parent)
+    m.setWindowTitle(APP)
+    m.setWindowIcon(load_app_icon())
+    m.setIconPixmap(emblem_pixmap(56))
+    m.setText(text)
+    by = m.addButton(yes, QMessageBox.AcceptRole)
+    m.addButton(no, QMessageBox.RejectRole)
+    m.setDefaultButton(by)
+    return m, by
+
+
+def ask_box(parent, text, yes="Yes", no="No"):
+    m, by = _ask_widget(parent, text, yes, no)
+    m.exec()
+    return m.clickedButton() is by
+
+
+def round_pixmap(pm, radius):
+    """A copy of pm with rounded corners (thumbnails)."""
+    from PySide6.QtGui import QPainterPath
+    out = QPixmap(pm.size())
+    out.fill(Qt.transparent)
+    p = QPainter(out)
+    p.setRenderHint(QPainter.Antialiasing, True)
+    path = QPainterPath()
+    path.addRoundedRect(0, 0, pm.width(), pm.height(), radius, radius)
+    p.setClipPath(path)
+    p.drawPixmap(0, 0, pm)
+    p.end()
+    return out
+
+
+class SoftGlow(QObject):
+    """Soft drop shadow under a rounded button that eases up on hover (modern, flat, no hard edges)."""
+
+    def __init__(self, button, color, rest=10, hover=26, alpha=95, alpha_rest=None):
+        super().__init__(button)
+        from PySide6.QtWidgets import QGraphicsDropShadowEffect
+        from PySide6.QtCore import QVariantAnimation, QEasingCurve
+        self.fx = QGraphicsDropShadowEffect(button)
+        self.color = QColor(color)
+        self.rest, self.hover = float(rest), float(hover)
+        self.a_hover = alpha
+        self.a_rest = int(alpha * 0.6) if alpha_rest is None else alpha_rest
+        self.f = 0.0
+        self.fx.setOffset(0, 3)
+        self._apply()
+        button.setGraphicsEffect(self.fx)
+        self.anim = QVariantAnimation(self)
+        self.anim.setDuration(160)
+        self.anim.setEasingCurve(QEasingCurve.OutCubic)
+        self.anim.valueChanged.connect(self._set)
+        button.installEventFilter(self)
+
+    def _set(self, v):
+        self.f = float(v)
+        self._apply()
+
+    def _apply(self):
+        c = QColor(self.color)
+        c.setAlpha(int(self.a_rest + (self.a_hover - self.a_rest) * self.f))
+        self.fx.setColor(c)
+        self.fx.setBlurRadius(max(1.0, self.rest + (self.hover - self.rest) * self.f))
+
+    def eventFilter(self, obj, ev):
+        t = ev.type()
+        if t in (QEvent.Enter, QEvent.Leave):
+            self.anim.stop()
+            self.anim.setStartValue(self.f)
+            self.anim.setEndValue(1.0 if t == QEvent.Enter else 0.0)
+            self.anim.start()
+        return False
+
+
+class AppDialog(QDialog):
+    """Progress / update dialog in the AGE OF CHICS splash style: emblem tile, title, message, thin gold bar."""
+
+    def __init__(self, parent, message):
+        super().__init__(parent)
+        self.setObjectName("appdlg")
+        self.setWindowTitle(APP)
+        self.setWindowIcon(load_app_icon())
+        self.setModal(True)
+        self.setFixedWidth(460)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 24, 24, 18)
+        v.setSpacing(0)
+        logo = QLabel()
+        logo.setAlignment(Qt.AlignCenter)
+        logo.setPixmap(emblem_pixmap(64))
+        v.addWidget(logo, 0, Qt.AlignCenter)
+        v.addSpacing(14)
+        t = QLabel(APP)
+        t.setObjectName("splashTitle")
+        t.setAlignment(Qt.AlignCenter)
+        v.addWidget(t)
+        v.addSpacing(8)
+        self.lab = QLabel(message)
+        self.lab.setObjectName("splashMsg")
+        self.lab.setAlignment(Qt.AlignCenter)
+        self.lab.setWordWrap(True)
+        v.addWidget(self.lab)
+        v.addSpacing(16)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 0)
+        self.bar.setTextVisible(False)
+        v.addWidget(self.bar)
+        v.addSpacing(16)
+        foot = QLabel(COPYRIGHT)
+        foot.setObjectName("foot")
+        foot.setAlignment(Qt.AlignCenter)
+        v.addWidget(foot)
+
+    def progress(self, i, n, msg=None):
+        if n:
+            self.bar.setRange(0, n)
+            self.bar.setValue(min(i, n))
+        if msg:
+            self.lab.setText(msg)
+        QApplication.processEvents()
+
 
 def check_update_sync(timeout=10):
     """Fetch latest.json. Returns ('ok', data) or ('error', message). Never disables TLS."""
@@ -325,44 +478,24 @@ def download_and_install(data, parent=None):
     """Download the listed Setup .exe with a progress dialog, then run it."""
     url = installer_url_of(data)
     if not url:
-        QMessageBox.warning(parent, APP, "No installer was listed for this update.")
+        notify(parent, "No installer was listed for this update.", warn=True)
         return False
     remote = str((data or {}).get("version") or "update")
     sha = str((data or {}).get("sha256") or "").strip()
     size = (data or {}).get("size") if isinstance((data or {}).get("size"), int) else 0
     dest = os.path.join(tempfile.gettempdir(), "Emblade-Starheart-Setup-%s.exe" % remote)
 
-    dlg = QDialog(parent)
-    dlg.setWindowTitle(APP)
-    dlg.setWindowIcon(load_app_icon())
-    dlg.setModal(True)
-    dlg.setMinimumWidth(440)
-    lay = QVBoxLayout(dlg)
-    lay.setContentsMargins(20, 18, 20, 18)
-    lab = QLabel("Downloading version %s…" % remote)
-    lab.setWordWrap(True)
-    lay.addWidget(lab)
-    bar = QProgressBar()
-    bar.setRange(0, 0)
-    bar.setTextVisible(False)
-    lay.addWidget(bar)
+    dlg = AppDialog(parent, "Downloading version %s\u2026" % remote)
     dlg.show()
     QApplication.processEvents()
-
-    def progress(i, n, msg):
-        if n:
-            bar.setRange(0, n)
-            bar.setValue(min(i, n))
-        if msg:
-            lab.setText(msg)
-        QApplication.processEvents()
+    progress = dlg.progress
 
     try:
         download_installer(url, dest, sha, size, progress)
     except Exception as e:
         dlg.close()
         dlg.deleteLater()
-        QMessageBox.warning(parent, APP, "Could not download the update.\n%s" % e)
+        notify(parent, "Could not download the update.\n%s" % e, warn=True)
         return False
     dlg.close()
     dlg.deleteLater()
@@ -370,10 +503,7 @@ def download_and_install(data, parent=None):
     try:
         run_installer(dest)
     except Exception as e:
-        QMessageBox.information(
-            parent, APP,
-            "The installer was saved here:\n%s\n\nOpen it to finish the update.\n%s" % (dest, e),
-        )
+        notify(parent, "The installer was saved here:\n%s\n\nOpen it to finish the update.\n%s" % (dest, e))
         return False
     return True
 
@@ -430,7 +560,7 @@ def offer_update(data, parent=None, ask=True):
         msg += "\n\n" + notes
     if ask:
         msg += "\n\nDownload and install it now?"
-        if QMessageBox.question(parent, APP, msg, QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
+        if not ask_box(parent, msg, "Update now", "Later"):
             return False
     return download_and_install(data, parent)
 
@@ -523,7 +653,7 @@ class ThumbBar(QWidget):
             b.setObjectName("thumb")
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
-            thumb = pm.scaled(128, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            thumb = round_pixmap(pm.scaled(128, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation), 5)
             b.setIcon(QIcon(thumb))
             b.setIconSize(QSize(thumb.width(), thumb.height()))
             b.setFixedSize(thumb.width() + 8, thumb.height() + 8)
@@ -552,7 +682,7 @@ class ThumbBar(QWidget):
             b.setObjectName("thumb")
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
-            thumb = pm.scaled(128, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            thumb = round_pixmap(pm.scaled(128, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation), 5)
             b.setIcon(QIcon(thumb))
             b.setIconSize(QSize(thumb.width(), thumb.height()))
             b.setFixedSize(thumb.width() + 8, thumb.height() + 8)
@@ -683,13 +813,26 @@ def bundled_slide_count():
 
 
 
+MEDIA_NAME = "Emblade Starheart media\u2122"
+
+
+def downloads_dir():
+    home = os.path.expanduser("~")
+    for key in ("USERPROFILE", "HOME"):
+        if os.environ.get(key):
+            home = os.environ[key]
+            break
+    d = os.path.join(home, "Downloads")
+    return d if os.path.isdir(d) else home
+
+
 class HomePage(QWidget):
     start = Signal()
+    media = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("home")
-        self._bg = QPixmap(res_path("assets", "home_bg.jpg"))
         v = QVBoxLayout(self)
         v.setContentsMargins(40, 32, 40, 24)
         v.setSpacing(0)
@@ -711,27 +854,222 @@ class HomePage(QWidget):
         hero.setWordWrap(True)
         v.addWidget(hero)
         v.addSpacing(36)
+        row = QHBoxLayout()
+        row.setSpacing(12)
+        row.addStretch(1)
         b = QPushButton(APP)
         b.setObjectName("accent")
         b.setCursor(Qt.PointingHandCursor)
         b.clicked.connect(self.start.emit)
-        v.addWidget(b, 0, Qt.AlignCenter)
+        SoftGlow(b, ACC, 14, 34, 110)
+        row.addWidget(b)
+        self.btn_media = QPushButton(MEDIA_NAME)          # owner PC only; hidden for players
+        self.btn_media.setObjectName("accent")
+        self.btn_media.setCursor(Qt.PointingHandCursor)
+        self.btn_media.clicked.connect(self.media.emit)
+        SoftGlow(self.btn_media, ACC, 14, 34, 110)
+        self.btn_media.hide()
+        row.addWidget(self.btn_media)
+        row.addStretch(1)
+        v.addLayout(row)
+        v.addStretch(3)
         v.addStretch(3)
         foot = QLabel(COPYRIGHT)
         foot.setObjectName("foot")
         foot.setAlignment(Qt.AlignCenter)
         v.addWidget(foot)
+        # EX logo badge, top left: rounded square, original colours and aspect ratio
+        self.ex_badge = QLabel(self)
+        self.ex_badge.setObjectName("exbadge")
+        self.ex_badge.setFixedSize(56, 56)
+        self.ex_badge.setPixmap(round_pixmap(
+            QPixmap(res_path("assets", "ex_logo.png")).scaled(56, 56, Qt.KeepAspectRatio, Qt.SmoothTransformation), 14))
+        self.ex_badge.move(20, 16)
+        self.ex_badge.raise_()
 
-    def paintEvent(self, ev):
-        p = QPainter(self)
-        p.fillRect(self.rect(), QColor(BG))
-        if not self._bg.isNull():
-            sc = self._bg.scaled(self.size(), Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
-            x = (self.width() - sc.width()) // 2
-            y = (self.height() - sc.height()) // 2
-            p.drawPixmap(x, y, sc)
-            p.fillRect(self.rect(), QColor(8, 9, 12, 186))   # flat dim, no glow
-        p.end()
+    def set_owner_buttons(self, on):
+        self.btn_media.setVisible(bool(on))
+
+
+class MediaPage(QWidget):
+    """Owner only: post new character images as extra slides at the end of the official deck."""
+    home = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("home")
+        self.rows = []
+        self._job = None
+        v = QVBoxLayout(self)
+        v.setContentsMargins(32, 22, 32, 18)
+        v.setSpacing(0)
+        top = QHBoxLayout()
+        self.btn_home = QPushButton(APP)
+        self.btn_home.setObjectName("accent")
+        self.btn_home.setCursor(Qt.PointingHandCursor)
+        self.btn_home.setToolTip("Back to the home screen")
+        self.btn_home.clicked.connect(self.home.emit)
+        SoftGlow(self.btn_home, ACC, 10, 26, 100)
+        top.addWidget(self.btn_home)
+        top.addStretch(1)
+        v.addLayout(top)
+        v.addSpacing(18)
+        kicker = QLabel("OWNER")
+        kicker.setObjectName("kicker")
+        v.addWidget(kicker)
+        v.addSpacing(6)
+        title = QLabel(MEDIA_NAME)
+        title.setObjectName("mediatitle")
+        v.addWidget(title)
+        v.addSpacing(8)
+        intro = QLabel("Use this when the PowerPoint deck is not updating. Choose character images, add an optional name, "
+                       "then POST: they are added as new slides at the end of the current official deck and every player "
+                       "gets them. A later PowerPoint save publishes the PowerPoint as the deck again, so add the "
+                       "characters to the PowerPoint as well.")
+        intro.setObjectName("muted")
+        intro.setWordWrap(True)
+        v.addWidget(intro)
+        v.addSpacing(14)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.holder = QWidget()
+        self.holder.setObjectName("home")
+        self.rlay = QVBoxLayout(self.holder)
+        self.rlay.setContentsMargins(0, 0, 0, 0)
+        self.rlay.setSpacing(8)
+        self.empty = QLabel("No images chosen yet.")
+        self.empty.setObjectName("muted")
+        self.rlay.addWidget(self.empty)
+        self.rlay.addStretch(1)
+        self.scroll.setWidget(self.holder)
+        v.addWidget(self.scroll, 1)
+        v.addSpacing(12)
+        bar = QHBoxLayout()
+        bar.setSpacing(10)
+        self.btn_choose = QPushButton("Choose images\u2026")
+        self.btn_choose.setObjectName("flat")
+        self.btn_choose.clicked.connect(self.choose_images)
+        bar.addWidget(self.btn_choose)
+        self.status = QLabel("")
+        self.status.setObjectName("muted")
+        self.status.setWordWrap(True)
+        bar.addWidget(self.status, 1)
+        self.btn_post = QPushButton("POST")
+        self.btn_post.setObjectName("accent")
+        self.btn_post.setCursor(Qt.PointingHandCursor)
+        self.btn_post.setEnabled(False)
+        self.btn_post.clicked.connect(self.post)
+        SoftGlow(self.btn_post, ACC, 10, 26, 100)
+        bar.addWidget(self.btn_post)
+        v.addLayout(bar)
+        v.addSpacing(10)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 100)
+        self.bar.setTextVisible(False)
+        self.bar.setValue(0)
+        v.addWidget(self.bar)
+        v.addSpacing(8)
+        foot = QLabel(COPYRIGHT)
+        foot.setObjectName("foot")
+        foot.setAlignment(Qt.AlignCenter)
+        v.addWidget(foot)
+        self.timer = QTimer(self)
+        self.timer.setInterval(500)
+        self.timer.timeout.connect(self._poll)
+
+    def choose_images(self):
+        paths, _f = QFileDialog.getOpenFileNames(
+            self, "Choose character images", downloads_dir(),
+            "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)")
+        if paths:
+            self.add_images(paths)
+
+    def add_images(self, paths):
+        bad = []
+        for pth in paths:
+            try:
+                owner_mode.check_image(pth)
+            except Exception as e:
+                bad.append(str(e))
+                continue
+            if len(self.rows) >= owner_mode.MAX_POST_IMAGES:
+                bad.append("At most %d images at a time." % owner_mode.MAX_POST_IMAGES)
+                break
+            self._add_row(pth)
+        self.status.setText(("Skipped: " + "; ".join(bad[:2])) if bad else "")
+        self._sync()
+
+    def _add_row(self, pth):
+        w = QWidget()
+        w.setObjectName("mediarow")
+        h = QHBoxLayout(w)
+        h.setContentsMargins(10, 8, 10, 8)
+        h.setSpacing(12)
+        th = QLabel()
+        pm = QPixmap(pth).scaled(96, 54, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        th.setPixmap(round_pixmap(pm, 6))
+        th.setFixedSize(96, 54)
+        h.addWidget(th)
+        name = QLabel(os.path.basename(pth))
+        name.setObjectName("muted")
+        name.setMinimumWidth(120)
+        name.setMaximumWidth(220)
+        h.addWidget(name)
+        edit = QLineEdit()
+        edit.setPlaceholderText("Name / caption (optional)")
+        edit.setMaxLength(120)
+        h.addWidget(edit, 1)
+        rm = QPushButton("Remove")
+        rm.setObjectName("flat")
+        h.addWidget(rm)
+        row = {"path": pth, "edit": edit, "widget": w}
+        rm.clicked.connect(lambda _=False, r=row: self._remove(r))
+        self.rlay.insertWidget(self.rlay.count() - 1, w)
+        self.rows.append(row)
+
+    def _remove(self, row):
+        if self._job:
+            return
+        self.rows.remove(row)
+        row["widget"].setParent(None)
+        row["widget"].deleteLater()
+        self._sync()
+
+    def _sync(self):
+        self.empty.setVisible(not self.rows)
+        self.btn_post.setEnabled(bool(self.rows) and not self._job)
+        self.btn_choose.setEnabled(not self._job)
+
+    def post(self):
+        items = [(r["path"], r["edit"].text()) for r in self.rows]
+        try:
+            self._job = owner_mode.submit_post(items)
+        except Exception as e:
+            self.status.setText("Could not queue the post: %s" % e)
+            return
+        self.bar.setValue(0)
+        self.status.setText("Queued\u2026")
+        self._sync()
+        self.timer.start()
+
+    def _poll(self):
+        try:
+            st = owner_mode.job_status(self._job)
+        except Exception:
+            return
+        self.bar.setValue(st["pct"])
+        self.status.setText(st["msg"])
+        if st["done"]:
+            self.timer.stop()
+            self._job = None
+            if st["ok"]:
+                for r in list(self.rows):
+                    r["widget"].setParent(None)
+                    r["widget"].deleteLater()
+                self.rows = []
+            self._sync()
+            self.done_message = (st["ok"], st["msg"])
+            notify(self, st["msg"] if st["ok"] else "The post did not go through.\n" + st["msg"], warn=not st["ok"])
 
 
 class Main(QMainWindow):
@@ -747,6 +1085,10 @@ class Main(QMainWindow):
         self._external_path = None
         self._updated = False
         self._owner = None
+        self._media_ok = False
+        self._ready_thread = None
+        self._ready_res = None
+        self._ready_at = 0
         self._load_bundled_pixmaps()
 
         root = QWidget()
@@ -795,6 +1137,7 @@ class Main(QMainWindow):
 
         self.home = HomePage()
         self.home.start.connect(self.start_deck)
+        self.home.media.connect(self.show_media)
         self.stack.addWidget(self.home)
 
         viewer = QWidget()
@@ -830,6 +1173,7 @@ class Main(QMainWindow):
         b_pres.setObjectName("accent")
         b_pres.setToolTip("Fullscreen present mode (F5)")
         b_pres.clicked.connect(self.start_present)
+        SoftGlow(b_pres, ACC, 10, 26, 100)
         bh.addWidget(b_pres)
         bh.addStretch(1)
         b_open_file = QPushButton("UPDATE GAME")
@@ -838,6 +1182,12 @@ class Main(QMainWindow):
         b_open_file.setIcon(update_game_icon())
         b_open_file.setIconSize(QSize(16, 16))
         b_open_file.clicked.connect(self.update_game)
+        SoftGlow(b_open_file, ACC, 2, 18, 80, alpha_rest=0)
+        self.btn_media_bar = QPushButton(MEDIA_NAME)       # owner PC only
+        self.btn_media_bar.setObjectName("flat")
+        self.btn_media_bar.clicked.connect(self.show_media)
+        self.btn_media_bar.hide()
+        bh.addWidget(self.btn_media_bar)
         bh.addWidget(b_open_file)
         vv.addWidget(bar)
 
@@ -845,6 +1195,9 @@ class Main(QMainWindow):
         self.thumbs.jumped.connect(self.goto_slide)
         vv.addWidget(self.thumbs)
         self.stack.addWidget(viewer)
+        self.media = MediaPage()
+        self.media.home.connect(self.show_home)
+        self.stack.addWidget(self.media)          # index 2, owner only
 
         self._build_menus()
         self.status = QStatusBar()
@@ -896,6 +1249,39 @@ class Main(QMainWindow):
         self.stack.setCurrentIndex(0)
         self.btn_home.setEnabled(False)
         self.status.showMessage(COPYRIGHT)
+
+    def show_media(self):
+        if not getattr(self, "_media_ok", False):
+            return
+        self.stack.setCurrentIndex(2)
+        self.btn_home.setEnabled(True)
+        self.status.showMessage(MEDIA_NAME + "  \u00b7  " + COPYRIGHT)
+
+    def _set_media_ok(self, on):
+        self._media_ok = bool(on)
+        self.home.set_owner_buttons(on)
+        self.btn_media_bar.setVisible(bool(on))
+        if not on and self.stack.currentIndex() == 2:
+            self.show_home()
+
+    def _poll_owner_ready(self):
+        """Owner PC only: show the media button once owner.json exists AND gh is signed in as the publisher."""
+        if owner_mode is None or getattr(self, "_owner", None) is None:
+            return
+        t = getattr(self, "_ready_thread", None)
+        res = getattr(self, "_ready_res", None)
+        if t is not None and not t.is_alive():
+            self._ready_thread = None
+            if res and res[0] != getattr(self, "_media_ok", False):
+                self._set_media_ok(res[0])
+            self._ready_at = time.time()
+        if self._ready_thread is None and time.time() - getattr(self, "_ready_at", 0) > (30 if not getattr(self, "_media_ok", False) else 180):
+            self._ready_res = [False]
+
+            def chk(r=self._ready_res):
+                r[0] = owner_mode.publisher_ready()
+            self._ready_thread = threading.Thread(target=chk, daemon=True)
+            self._ready_thread.start()
 
     def show_slides(self):
         self.stack.setCurrentIndex(1)
@@ -1015,6 +1401,10 @@ class Main(QMainWindow):
     def _check_new_pack(self):
         self._owner_status()
         try:
+            self._poll_owner_ready()
+        except Exception:
+            pass
+        try:
             r = self._render
             if r is not None and r.done.is_set():
                 self._render = None
@@ -1047,33 +1437,11 @@ class Main(QMainWindow):
         self.thumbs.rebuild(self.pixmaps)
 
     def _busy(self, message, fn):
-        dlg = QDialog(self)
-        dlg.setWindowTitle(APP)
-        dlg.setWindowIcon(load_app_icon())
-        dlg.setModal(True)
-        dlg.setMinimumWidth(420)
-        lay = QVBoxLayout(dlg)
-        lay.setContentsMargins(20, 18, 20, 18)
-        lab = QLabel(message)
-        lab.setWordWrap(True)
-        lay.addWidget(lab)
-        bar = QProgressBar()
-        bar.setRange(0, 0)
-        bar.setTextVisible(False)
-        lay.addWidget(bar)
+        dlg = AppDialog(self, message)
         dlg.show()
         QApplication.processEvents()
-
-        def progress(i, n, msg):
-            if n:
-                bar.setRange(0, n)
-                bar.setValue(i)
-            if msg:
-                lab.setText(msg)
-            QApplication.processEvents()
-
         try:
-            return fn(progress)
+            return fn(dlg.progress)
         finally:
             dlg.close()
             dlg.deleteLater()
@@ -1093,7 +1461,7 @@ class Main(QMainWindow):
                     if pages:
                         self._apply_pages(pages, src)
             except Exception as e:
-                QMessageBox.warning(self, APP, "Could not draw the new deck.\n%s" % e)
+                notify(self, "Could not draw the new deck.\n%s" % e, warn=True)
         # 2) app update (latest.json)
         QApplication.setOverrideCursor(Qt.WaitCursor)
         QApplication.processEvents()
@@ -1103,14 +1471,14 @@ class Main(QMainWindow):
         app_newer = bool(remote) and vtuple(remote) > vtuple(APP_VERSION)
         if app_newer:
             if slides_updated:
-                QMessageBox.information(self, APP, "Emblade Starheart\u2122 slides updated")
+                notify(self, "Emblade Starheart\u2122 slides updated")
             offer_update(data, parent=self, ask=False)
         elif slides_updated:
-            QMessageBox.information(self, APP, "Emblade Starheart\u2122 slides updated")
+            notify(self, "Emblade Starheart\u2122 slides updated")
         elif st != "ok" and sst == "error":
-            QMessageBox.warning(self, APP, "Could not check for updates.\n%s" % data)
+            notify(self, "Could not check for updates.\n%s" % data, warn=True)
         else:
-            QMessageBox.information(self, APP, "Emblade Starheart\u2122 is up to date")
+            notify(self, "Emblade Starheart\u2122 is up to date")
         self.status.showMessage(COPYRIGHT)
 
     def goto_slide(self, n):
@@ -1173,8 +1541,11 @@ class Main(QMainWindow):
 
     def about(self):
         m = QMessageBox(self)
-        m.setWindowTitle("About")
-        m.setText(COPYRIGHT)
+        m.setWindowTitle("About " + APP)
+        m.setWindowIcon(load_app_icon())
+        m.setIconPixmap(emblem_pixmap(72))
+        m.setText("<b>%s</b> &nbsp; v%s" % (APP, APP_VERSION))
+        m.setInformativeText(COPYRIGHT)
         m.exec()
 
     def check_updates_manual(self):
@@ -1196,6 +1567,26 @@ def take_shots(app, win, out_dir):
     time.sleep(0.15)
     app.processEvents()
     win.grab().save(os.path.join(out_dir, "emblade_home.png"))
+    # owner view: media button on home, then the media screen with two test images chosen
+    win._set_media_ok(True)
+    app.processEvents()
+    win.grab().save(os.path.join(out_dir, "emblade_home_owner.png"))
+    win.show_media()
+    tdir = os.path.join(out_dir, "_tmp_imgs")
+    os.makedirs(tdir, exist_ok=True)
+    for i, nm in ((1, "Test Character One"), (2, "Test Character Two")):
+        shutil.copyfile(res_path("assets", "emblem_photo.png"), os.path.join(tdir, "char%d.png" % i))
+    win.media.add_images([os.path.join(tdir, "char1.png"), os.path.join(tdir, "char2.png")])
+    win.media.rows[0]["edit"].setText("Test Character One")
+    win.media.bar.setValue(45)
+    win.media.status.setText("Preparing slide 1 of 2\u2026")
+    app.processEvents()
+    time.sleep(0.15)
+    app.processEvents()
+    win.grab().save(os.path.join(out_dir, "emblade_media.png"))
+    shutil.rmtree(tdir, ignore_errors=True)
+    win.media.rows = []
+    win._set_media_ok(False)
     win.start_deck()
     win.goto_slide(2)
     app.processEvents()
@@ -1208,7 +1599,7 @@ def take_shots(app, win, out_dir):
     panel = QFrame(win)
     panel.setObjectName("menupanel")
     panel.setStyleSheet(
-        "QFrame#menupanel { background: %s; color: %s; border: 1px solid %s; }"
+        "QFrame#menupanel { background: %s; color: %s; border: 1px solid %s; border-radius: 10px; }"
         "QLabel { background: transparent; color: %s; font-size: 13px; }"
         "QLabel#acc { color: %s; font-size: 12px; }"
         % (PANEL, TXT, BORDER, TXT, MUT)
@@ -1239,6 +1630,35 @@ def take_shots(app, win, out_dir):
     app.processEvents()
     win.grab().save(os.path.join(out_dir, "emblade_menu_update.png"))
     print("MENU", True, flush=True)
+    panel.hide()
+    # update UI: version offer, download progress, about
+    m, _by = _ask_widget(win, "Version 9.9.9 is available (you have %s).\n\nEmblade Starheart\u2122 test notes.\n\nDownload and install it now?" % APP_VERSION,
+                         "Update now", "Later")
+    m.show()
+    app.processEvents()
+    time.sleep(0.2)
+    app.processEvents()
+    m.grab().save(os.path.join(out_dir, "emblade_update_offer.png"))
+    m.close()
+    dlg = AppDialog(win, "Downloading version 9.9.9\u2026")
+    dlg.show()
+    dlg.progress(42, 100, "Downloading update\u2026")
+    app.processEvents()
+    time.sleep(0.2)
+    app.processEvents()
+    dlg.grab().save(os.path.join(out_dir, "emblade_update_dialog.png"))
+    dlg.close()
+    ab = QMessageBox(win)
+    ab.setWindowTitle("About " + APP)
+    ab.setIconPixmap(emblem_pixmap(72))
+    ab.setText("<b>%s</b> &nbsp; v%s" % (APP, APP_VERSION))
+    ab.setInformativeText(COPYRIGHT)
+    ab.show()
+    app.processEvents()
+    time.sleep(0.2)
+    app.processEvents()
+    ab.grab().save(os.path.join(out_dir, "emblade_about.png"))
+    ab.close()
     app.quit()
 
 

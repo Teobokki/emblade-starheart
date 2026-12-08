@@ -254,3 +254,66 @@ class BackgroundRender(threading.Thread):
             self.error = str(e)
         finally:
             self.done.set()
+
+
+# ---- posting extra pages (images) onto a deck PDF -------------------------------------------------
+IMAGE_EXTS = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif")
+PAGE_W, PAGE_H = 960.0, 540.0          # same 16:9 point size as the deck's own pages
+
+
+def compose_slide(img_path, caption, dest_jpg, size=(1920, 1080)):
+    """A 16:9 slide: the image fitted on black, the optional name/caption in a soft bottom band."""
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    src = ImageOps.exif_transpose(Image.open(img_path)).convert("RGB")
+    W, H = size
+    canvas = Image.new("RGB", (W, H), (0, 0, 0))
+    s = min(W / src.width, H / src.height)
+    im = src.resize((max(1, int(src.width * s)), max(1, int(src.height * s))), Image.Resampling.LANCZOS)
+    x, y = (W - im.width) // 2, (H - im.height) // 2
+    canvas.paste(im, (x, y))
+    caption = (caption or "").strip()
+    if caption:
+        fpath = os.path.join(HERE, "assets", "fonts", "DejaVuSans-Bold.ttf")
+        try:
+            import sys as _sys
+            base = getattr(_sys, "_MEIPASS", HERE)
+            fpath = os.path.join(base, "assets", "fonts", "DejaVuSans-Bold.ttf")
+            font = ImageFont.truetype(fpath, 54)
+        except Exception:
+            font = ImageFont.load_default()
+        ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        d = ImageDraw.Draw(ov)
+        band = 150
+        d.rectangle((0, H - band, W, H), fill=(0, 0, 0, 170))
+        bb = d.textbbox((0, 0), caption, font=font)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        while tw > W - 120 and getattr(font, "size", 0) > 24:
+            font = ImageFont.truetype(fpath, font.size - 4)
+            bb = d.textbbox((0, 0), caption, font=font)
+            tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        d.text(((W - tw) // 2 - bb[0], H - band + (band - th) // 2 - bb[1]), caption, font=font, fill=(244, 244, 240, 255))
+        canvas = Image.alpha_composite(canvas.convert("RGBA"), ov).convert("RGB")
+    canvas.save(dest_jpg, "JPEG", quality=90, optimize=True)
+    return dest_jpg
+
+
+def append_image_pages(base_pdf, jpgs, dest_pdf):
+    """base_pdf plus one page per JPEG at the end, saved to dest_pdf (not yet metadata-stripped)."""
+    import pypdfium2 as pdfium
+    doc = pdfium.PdfDocument.new()
+    base = pdfium.PdfDocument(base_pdf)
+    try:
+        doc.import_pages(base)
+        for jpg in jpgs:
+            page = doc.new_page(PAGE_W, PAGE_H)
+            img = pdfium.PdfImage.new(doc)
+            img.load_jpeg(jpg)
+            img.set_matrix(pdfium.PdfMatrix().scale(PAGE_W, PAGE_H))
+            page.insert_obj(img)
+            page.gen_content()
+            page.close()
+        doc.save(dest_pdf)
+    finally:
+        base.close()
+        doc.close()
+    return dest_pdf

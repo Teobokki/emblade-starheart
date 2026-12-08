@@ -296,6 +296,24 @@ def live_stamp():
         return 0
 
 
+def write_live(stripped_pdf, source_sha):
+    """Install a finished, metadata-stripped PDF as the owner's live deck (live.json is written last)."""
+    import deck_pdf
+    new_pdf = os.path.join(live_dir(), "deck.pdf")
+    tmp = new_pdf + ".new"
+    shutil.copyfile(stripped_pdf, tmp)
+    sha = slide_pack.sha256_file(tmp)
+    count = deck_pdf.page_count(tmp)
+    os.replace(tmp, new_pdf)
+    info = {"sha256": sha, "slide_count": count, "source_sha256": source_sha, "built": int(time.time())}
+    jtmp = os.path.join(live_dir(), "live.json.new")
+    with open(jtmp, "w", encoding="utf-8") as f:
+        json.dump(info, f)
+    os.replace(jtmp, os.path.join(live_dir(), "live.json"))      # written last: the GUI keys off it
+    info["pdf"] = new_pdf
+    return info
+
+
 def build_live(snap, source_sha, log=None):
     """Convert the saved pptx snapshot to the metadata-stripped PDF the game renders. Returns the live dict."""
     import deck_pdf
@@ -307,24 +325,128 @@ def build_live(snap, source_sha, log=None):
         except Exception:
             shutil.rmtree(prof, ignore_errors=True)      # a damaged profile must not block the owner
             deck_pdf.convert_pptx_to_pdf(snap, raw, profile_dir=prof)
-        new_pdf = os.path.join(live_dir(), "deck.pdf")
-        tmp = new_pdf + ".new"
+        tmp = os.path.join(owner_dir(), "work", "live-stripped.pdf")
         deck_pdf.strip_pdf(raw, tmp)
-        sha = slide_pack.sha256_file(tmp)
-        count = deck_pdf.page_count(tmp)
-        os.replace(tmp, new_pdf)
-        info = {"sha256": sha, "slide_count": count, "source_sha256": source_sha, "built": int(time.time())}
-        jtmp = os.path.join(live_dir(), "live.json.new")
-        with open(jtmp, "w", encoding="utf-8") as f:
-            json.dump(info, f)
-        os.replace(jtmp, os.path.join(live_dir(), "live.json"))      # written last: the GUI keys off it
-        info["pdf"] = new_pdf
-        return info
+        return write_live(tmp, source_sha)
     finally:
         try:
             os.remove(raw)
         except OSError:
             pass
+
+
+# ---- "Emblade Starheart media(TM)": post new characters when the deck is not updating -----------------
+MEDIA_NAME = "Emblade Starheart media\u2122"
+MAX_POST_IMAGES = 20
+MAX_IMAGE_BYTES = 40 * 1024 * 1024
+_tools_done = [False]
+
+
+def jobs_dir():
+    d = os.path.join(owner_dir(), "jobs")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def posted_dir():
+    d = os.path.join(owner_dir(), "posted")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def posted_path():
+    return os.path.join(owner_dir(), "posted.json")
+
+
+def load_posted():
+    try:
+        d = _read_json(posted_path())
+        return d if isinstance(d, list) else []
+    except Exception:
+        return []
+
+
+def save_posted(items):
+    tmp = posted_path() + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, indent=1)
+    os.replace(tmp, posted_path())
+
+
+def publisher_ready():
+    """True only on the owner's PC: owner.json present AND gh signed in as the publishing account. Never raises."""
+    try:
+        if os.environ.get("EMBLADE_OWNER_OFF"):
+            return False
+        cfg = load_config()
+        if cfg is None:
+            return False
+        if not _tools_done[0]:
+            tools_env(cfg)
+            _tools_done[0] = True
+        import publish_deck
+        return publish_deck.gh_login() == PUBLISHER
+    except BaseException:
+        return False
+
+
+def check_image(path):
+    """Raise ValueError unless path is a usable picture."""
+    import deck_pdf
+    if not str(path).lower().endswith(deck_pdf.IMAGE_EXTS):
+        raise ValueError("%s is not a picture file" % os.path.basename(path))
+    if os.path.getsize(path) > MAX_IMAGE_BYTES:
+        raise ValueError("%s is too large" % os.path.basename(path))
+    from PIL import Image
+    with Image.open(path) as im:
+        im.verify()
+
+
+def submit_post(items):
+    """GUI side: queue a post of [(image_path, caption)] for the worker. Returns the job id. The worker keeps
+    going if the window closes and resumes the job after a restart."""
+    items = [(p, c) for p, c in items if p]
+    if not items:
+        raise ValueError("Choose at least one image.")
+    if len(items) > MAX_POST_IMAGES:
+        raise ValueError("Post at most %d images at a time." % MAX_POST_IMAGES)
+    for p, _c in items:
+        check_image(p)
+    jid = time.strftime("%Y%m%d-%H%M%S") + "-%04d" % (int(time.time() * 1000) % 10000)
+    d = os.path.join(jobs_dir(), jid + ".tmp")
+    os.makedirs(d, exist_ok=True)
+    out = []
+    for i, (p, c) in enumerate(items, 1):
+        ext = os.path.splitext(p)[1].lower()
+        name = "img-%d%s" % (i, ext)
+        shutil.copyfile(p, os.path.join(d, name))
+        out.append({"file": name, "caption": str(c or "").strip()[:120], "source": os.path.basename(p)})
+    with open(os.path.join(d, "job.json"), "w", encoding="utf-8") as f:
+        json.dump({"id": jid, "items": out, "created": int(time.time())}, f, indent=1)
+    os.rename(d, os.path.join(jobs_dir(), jid))      # the worker only sees complete jobs
+    post_message("%s: queued %d character(s)" % (MEDIA_NAME, len(out)))
+    return jid
+
+
+def job_status(jid):
+    """{'pct': 0-100, 'msg': str, 'done': bool, 'ok': bool|None, 'version': int|None}"""
+    for base in (os.path.join(jobs_dir(), jid), os.path.join(posted_dir(), jid)):
+        try:
+            res = os.path.join(base, "result.json")
+            if os.path.isfile(res):
+                r = _read_json(res)
+                return {"pct": 100, "msg": r.get("message", ""), "done": True, "ok": bool(r.get("ok")),
+                        "version": r.get("version")}
+            pr = os.path.join(base, "progress.json")
+            if os.path.isfile(pr):
+                r = _read_json(pr)
+                return {"pct": int(r.get("pct") or 0), "msg": str(r.get("msg") or ""), "done": False, "ok": None,
+                        "version": None}
+        except Exception:
+            pass
+    if os.path.isdir(os.path.join(jobs_dir(), jid)):
+        return {"pct": 0, "msg": "Waiting for the publisher\u2026", "done": False, "ok": None, "version": None}
+    return {"pct": 0, "msg": "Job not found", "done": True, "ok": False, "version": None}
 
 
 class Owner(threading.Thread):
@@ -403,7 +525,151 @@ class Owner(threading.Thread):
                 self.retry_at = time.time() + 30
             self.stop_flag.wait(self.poll)
 
+    # -- Emblade Starheart media(TM): posted characters --------------------------------------------
+    def _jprogress(self, d, pct, msg):
+        try:
+            tmp = os.path.join(d, "progress.json.tmp")
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump({"pct": pct, "msg": msg}, f)
+            os.replace(tmp, os.path.join(d, "progress.json"))
+        except Exception:
+            pass
+
+    def _jfinish(self, d, ok, message, version=None, terminal=True):
+        with open(os.path.join(d, "result.json"), "w", encoding="utf-8") as f:
+            json.dump({"ok": ok, "message": message, "version": version, "at": int(time.time())}, f)
+        self.say(message)
+
+    def process_jobs(self):
+        if time.time() < getattr(self, "job_retry_at", 0):
+            return
+        try:
+            names = sorted(n for n in os.listdir(jobs_dir()) if not n.endswith(".tmp"))
+        except OSError:
+            return
+        for n in names:
+            d = os.path.join(jobs_dir(), n)
+            if not os.path.isdir(d) or os.path.isfile(os.path.join(d, "result.json")):
+                continue
+            try:
+                self.post_job(d)
+            except BaseException as e:
+                self.job_fails = getattr(self, "job_fails", 0) + 1
+                self.log.exception("post job %s failed (attempt %d)", n, self.job_fails)
+                self._jprogress(d, 0, "Failed, trying again shortly: %s" % str(e)[:140])
+                self.say("%s: post failed, retrying" % MEDIA_NAME)
+                self.job_retry_at = time.time() + min(600, 30 * (2 ** min(self.job_fails, 4)))
+            return          # one job per tick
+
+    def post_job(self, d):
+        """Append the job's images to the current official deck PDF and publish it as the next deck (resumable)."""
+        import deck_pdf
+        import publish_deck
+        jp = os.path.join(d, "job.json")
+        job = _read_json(jp)
+        jid = job["id"]
+        self.log.info("post job %s: %d image(s)", jid, len(job["items"]))
+        if not self.dry_run and not self.authed():
+            self._jprogress(d, 0, "Waiting for GitHub sign-in as %s\u2026" % PUBLISHER)
+            self.job_retry_at = time.time() + 30
+            return
+        self._jprogress(d, 5, "Getting the current official deck\u2026")
+        raw = None
+        if not self.dry_run:
+            raw = publish_deck.current_manifest()
+        if not raw:
+            raw = slide_pack.fetch_manifest("EmbladeStarheart/%s" % self.cfg.get("app_version", "owner"), timeout=30)
+        man = slide_pack.validate_manifest(raw) if raw else None
+        if not man or not man.get("pdf"):
+            self._jfinish(d, False, "%s: no official deck PDF to add to" % MEDIA_NAME)
+            return
+        live_version = int(man["deck_version"])
+        combined = os.path.join(owner_dir(), "work", "post-%s.pdf" % jid)
+        os.makedirs(os.path.dirname(combined), exist_ok=True)
+        # already published by an interrupted earlier run?
+        done_sha = job.get("combined_sha")
+        if done_sha and not self.dry_run and man["pdf"]["sha256"] == done_sha:
+            self._record_post(d, job, man["deck_version"], published=True)
+            self._jfinish(d, True, "%s: posted %d character(s) (deck %d)" % (MEDIA_NAME, len(job["items"]), man["deck_version"]),
+                          man["deck_version"])
+            return
+        base_dir_ = slide_pack.download_pdf(man, "EmbladeStarheart/owner", timeout=90)
+        base_pdf = os.path.join(base_dir_, "deck.pdf")
+        self._jprogress(d, 25, "Preparing the new slides\u2026")
+        work = os.path.join(owner_dir(), "work", "post-%s" % jid)
+        shutil.rmtree(work, ignore_errors=True)
+        os.makedirs(work, exist_ok=True)
+        jpgs = []
+        for i, it in enumerate(job["items"], 1):
+            jpgs.append(deck_pdf.compose_slide(os.path.join(d, it["file"]), it.get("caption"), os.path.join(work, "c%d.jpg" % i)))
+            self._jprogress(d, 25 + int(25 * i / len(job["items"])), "Preparing slide %d of %d\u2026" % (i, len(job["items"])))
+        rawpdf = os.path.join(work, "combined-raw.pdf")
+        deck_pdf.append_image_pages(base_pdf, jpgs, rawpdf)
+        deck_pdf.strip_pdf(rawpdf, combined)
+        job["combined_sha"] = slide_pack.sha256_file(combined)
+        if not job.get("version"):
+            job["version"] = live_version + 1
+        job["base_version"] = live_version
+        with open(jp, "w", encoding="utf-8") as f:
+            json.dump(job, f, indent=1)
+        # the owner's own game shows the new characters straight away
+        cur = read_live()
+        write_live(combined, (cur or {}).get("source_sha256") or self.state.get("last_sha256") or ("posted:" + jid))
+        self._jprogress(d, 60, "Publishing for players\u2026")
+        publish_deck.RENDER_LOG[0] = self.log.info
+        version, count = publish_deck.publish(combined, version=job["version"], dry_run=self.dry_run,
+                                              source_sha="posted:" + jid, log=self.log.info, official_pdf=combined)
+        self._record_post(d, job, version, published=not self.dry_run)
+        msg = ("%s: dry run, built deck %d with %d new slide(s); nothing published" % (MEDIA_NAME, version, len(jpgs))
+               if self.dry_run else
+               "%s: posted %d character(s) as deck %d; players get them automatically" % (MEDIA_NAME, len(jpgs), version))
+        self.job_fails = 0
+        shutil.rmtree(work, ignore_errors=True)
+        try:
+            os.remove(combined)
+        except OSError:
+            pass
+        self._jfinish(d, True, msg, version)
+        # keep the finished job (images + captions) so the characters can be re-added to the PowerPoint
+        dest = os.path.join(posted_dir(), os.path.basename(d))
+        shutil.rmtree(dest, ignore_errors=True)
+        shutil.move(d, dest)
+
+    def _record_post(self, d, job, version, published):
+        posted = load_posted()
+        if any(p.get("job") == job["id"] for p in posted):
+            return
+        posted.append({"job": job["id"], "version": version, "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                       "captions": [it.get("caption") or it.get("source") for it in job["items"]],
+                       "published": published, "dropped": False})
+        save_posted(posted)
+        if published:
+            self.state["last_version"] = version
+            self.state["posted_since_powerpoint"] = True
+            self._save_state()
+
+    def warn_posted_dropped(self, path):
+        """A new PowerPoint save replaces the deck: tell the owner which posted characters it leaves out."""
+        posted = [p for p in load_posted() if not p.get("dropped") and p.get("published")]
+        if not posted:
+            return
+        names = []
+        for p in posted:
+            names += [str(c) for c in p.get("captions") or []]
+            p["dropped"] = True
+        allp = load_posted()
+        for p in allp:
+            if any(p.get("job") == q.get("job") for q in posted):
+                p["dropped"] = True
+                p["dropped_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+        save_posted(allp)
+        self.log.warning("PowerPoint saved (%s): characters posted with %s are NOT in the PowerPoint and are no longer in the deck: %s",
+                         os.path.basename(path), MEDIA_NAME, ", ".join(names))
+        self.say("PowerPoint saved: %d posted character(s) are not in it and left the deck. Add them to the PowerPoint "
+                 "(images are kept in owner\\posted)." % len(names))
+
     def tick(self):
+        self.process_jobs()
         if time.time() < self.retry_at:
             return
         decks = find_decks(self.cfg)
@@ -441,6 +707,8 @@ class Owner(threading.Thread):
             return
         live = read_live()
         if not live or live.get("source_sha256") != sha:
+            if live is not None:
+                self.warn_posted_dropped(path)
             self.say("Deck saved in %s - updating the game..." % os.path.basename(path))
             publish_deck.RENDER_LOG[0] = self.log.info
             try:
