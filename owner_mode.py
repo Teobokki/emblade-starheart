@@ -20,6 +20,7 @@ import logging
 import logging.handlers
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -54,11 +55,29 @@ def config_path():
     return os.path.join(base_dir(), "owner.json")
 
 
+def _read_json(path):
+    """JSON that tolerates a UTF-8 BOM (PowerShell 5 writes one)."""
+    with open(path, encoding="utf-8-sig") as f:
+        return json.load(f)
+
+
+def messages_path():
+    return os.path.join(owner_dir(), "messages.log")
+
+
+def post_message(text):
+    """Status line for the app window (works across processes: worker -> app)."""
+    try:
+        with open(messages_path(), "a", encoding="utf-8") as f:
+            f.write("%d\t%s\n" % (int(time.time() * 1000), text.replace("\n", " ")))
+    except Exception:
+        pass
+
+
 def load_config():
     """The owner config, or None when this PC is not set up as the owner's."""
     try:
-        with open(config_path(), encoding="utf-8") as f:
-            cfg = json.load(f)
+        cfg = _read_json(config_path())
     except Exception:
         return None
     if not isinstance(cfg, dict) or cfg.get("owner") is not True:
@@ -97,31 +116,111 @@ def default_dirs():
     return out
 
 
+DECK_EXTS = (".pptx", ".pptm")
+
+
+def media_fingerprint(path):
+    """sha256 of every embedded picture in a pptx (ppt/media/*). Used to recognise the deck by content."""
+    out = set()
+    try:
+        with zipfile.ZipFile(path) as z:
+            for n in z.namelist():
+                if n.startswith("ppt/media/") and not n.endswith("/"):
+                    out.add(hashlib.sha256(z.read(n)).hexdigest())
+    except Exception:
+        pass
+    return out
+
+
+def _reference_fingerprint(cfg):
+    ref = cfg.get("fingerprint")
+    if isinstance(ref, list) and ref:
+        return set(str(x).lower() for x in ref)
+    path = os.path.join(owner_dir(), "fingerprint.json")
+    try:
+        data = _read_json(path)
+        if isinstance(data, list) and data:
+            return set(data)
+    except Exception:
+        pass
+    return set()
+
+
+def remember_fingerprint(path):
+    fp = media_fingerprint(path)
+    if len(fp) >= 3:
+        try:
+            with open(os.path.join(owner_dir(), "fingerprint.json"), "w", encoding="utf-8") as f:
+                json.dump(sorted(fp), f)
+        except Exception:
+            pass
+    return fp
+
+
+_fp_cache = {}
+
+
+def _cached_fp(path, st):
+    key = (path, st.st_size, st.st_mtime)
+    if key not in _fp_cache:
+        if len(_fp_cache) > 200:
+            _fp_cache.clear()
+        _fp_cache[key] = media_fingerprint(path)
+    return _fp_cache[key]
+
+
 def find_decks(cfg):
-    """Matching decks (Emblade in the name), newest-saved first: [(mtime, size, path)]."""
+    """Candidate decks, best first: [(mtime, size, path)].
+
+    A deck qualifies when its name contains "Emblade" (and not "origin"), when it is the deck path the
+    owner recorded in owner.json, or when its pictures are mostly the official deck's pictures (so a
+    Save As under another name, or in another folder, is still followed). Newest save wins.
+    """
     match = str(cfg.get("match") or DEFAULT_MATCH).lower()
     exclude = [str(x).lower() for x in (cfg.get("exclude") if cfg.get("exclude") is not None else DEFAULT_EXCLUDE)]
-    found = []
+    pinned = [os.path.normcase(os.path.abspath(p)) for p in (cfg.get("deck_paths") or []) if p]
+    ref = _reference_fingerprint(cfg)
+    cands = []
+    for p in (cfg.get("deck_paths") or []):
+        try:
+            st = os.stat(p)
+            cands.append((st.st_mtime, st.st_size, p, st))
+        except OSError:
+            pass
     for root in (cfg.get("deck_dirs") or default_dirs()):
         depth0 = root.rstrip("\\/").count(os.sep)
         try:
             for dp, dns, fns in os.walk(root):
-                if dp.count(os.sep) - depth0 >= 2:
+                if dp.count(os.sep) - depth0 >= 3:
                     dns[:] = []
                 for fn in fns:
                     low = fn.lower()
-                    if not low.endswith(".pptx") or low.startswith("~$") or match not in low:
-                        continue
-                    if any(x and x in low for x in exclude):
+                    if not low.endswith(DECK_EXTS) or low.startswith("~$"):
                         continue
                     p = os.path.join(dp, fn)
                     try:
                         st = os.stat(p)
-                        found.append((st.st_mtime, st.st_size, p))
                     except OSError:
-                        pass
+                        continue
+                    cands.append((st.st_mtime, st.st_size, p, st))
         except Exception:
             pass
+    found, seen = [], set()
+    for mtime, size, p, st in cands:
+        k = os.path.normcase(os.path.abspath(p))
+        if k in seen:
+            continue
+        seen.add(k)
+        low = os.path.basename(p).lower()
+        ok = k in pinned
+        if not ok and match in low and not any(x and x in low for x in exclude):
+            ok = True
+        if not ok and ref and not any(x and x in low for x in exclude):
+            fp = _cached_fp(p, st)
+            if fp and len(fp & ref) >= max(3, int(0.5 * len(ref))):
+                ok = True
+        if ok:
+            found.append((mtime, size, p))
     found.sort(reverse=True)
     return found
 
@@ -224,6 +323,7 @@ class Owner(threading.Thread):
 
     def say(self, text):
         MESSAGES.append(text)
+        post_message(text)
         self.log.info(text)
 
     def known_shas(self):
@@ -274,6 +374,7 @@ class Owner(threading.Thread):
             self.seen = sig
             self.fails = 0
             self.log.info("watching %s (%d bytes)", path, size)
+            remember_fingerprint(path)
         if sig == self.done_sig:
             return
         if time.time() - mtime < self.stable:
@@ -311,6 +412,7 @@ class Owner(threading.Thread):
                 self.done_sig = sig
                 return
         self.say("New slides saved in %s - rendering..." % os.path.basename(path))
+        publish_deck.RENDER_LOG[0] = self.log.info
         try:
             def shown(version, pngs, manifest):
                 install_pack(version, pngs, manifest)
@@ -337,8 +439,104 @@ class Owner(threading.Thread):
             self.say("Emblade Starheart\u2122 slides published (deck %d)" % version)
 
 
+_lock_handle = None
+
+
+def acquire_worker_lock():
+    """Only one owner worker at a time. The OS releases the lock when the process ends."""
+    global _lock_handle
+    path = os.path.join(owner_dir(), "worker.lock")
+    try:
+        fh = open(path, "a+")
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _lock_handle = fh
+        return True
+    except Exception:
+        try:
+            fh.close()
+        except Exception:
+            pass
+        return False
+
+
+def worker_alive():
+    """True when an owner worker holds the lock."""
+    path = os.path.join(owner_dir(), "worker.lock")
+    try:
+        fh = open(path, "a+")
+    except Exception:
+        return False
+    try:
+        if os.name == "nt":
+            import msvcrt
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+        return False
+    except Exception:
+        return True
+    finally:
+        fh.close()
+
+
+def spawn_worker():
+    """Start the owner worker as its own hidden process, so closing the app window never stops a publish."""
+    if worker_alive():
+        return True
+    exe = sys.executable
+    cmd = [exe, "--owner-worker"] if getattr(sys, "frozen", False) else [exe, os.path.abspath(__file__), "--owner-worker"]
+    flags = 0
+    if os.name == "nt":
+        flags = 0x00000008 | 0x00000200 | 0x01000000      # DETACHED_PROCESS | NEW_PROCESS_GROUP | BREAKAWAY_FROM_JOB
+    try:
+        subprocess.Popen(cmd, creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=owner_dir())
+        return True
+    except Exception:
+        if os.name == "nt":
+            try:
+                subprocess.Popen(cmd, creationflags=0x00000008 | 0x00000200, close_fds=True, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=owner_dir())
+                return True
+            except Exception:
+                pass
+        return False
+
+
+def run_worker():
+    """Entry point of the detached owner worker (the app exe started with --owner-worker)."""
+    log = _logger()
+    try:
+        cfg = load_config()
+        if cfg is None:
+            return 0
+        if not acquire_worker_lock():
+            return 0
+        os.environ.setdefault("EMBLADE_BUILD_DIR", os.path.join(owner_dir(), "build"))
+        import publish_deck
+        tied = publish_deck.tie_children_to_this_process()
+        tools_env(cfg)
+        log.info("owner worker started (pid %s, children tied: %s)", os.getpid(), tied)
+        Owner(cfg).run()
+    except BaseException:
+        log.exception("owner worker stopped unexpectedly")
+    return 0
+
+
 def start_if_owner():
-    """Start owner mode when this PC has the owner setup. Safe to call from anywhere; never raises."""
+    """Start owner mode when this PC has the owner setup. Safe to call from anywhere; never raises.
+    Returns a truthy marker when this PC is the owner's (the app then shows owner status lines)."""
     global _started
     try:
         if _started is not None or os.environ.get("EMBLADE_OWNER_OFF"):
@@ -346,11 +544,17 @@ def start_if_owner():
         cfg = load_config()
         if cfg is None:
             return None
+        if spawn_worker():
+            _started = "worker"
+            return _started
+        # could not detach: fall back to a thread inside the app
         os.environ.setdefault("EMBLADE_BUILD_DIR", os.path.join(owner_dir(), "build"))
         tools_env(cfg)
-        cfg["app_version"] = cfg.get("app_version") or ""
-        _started = Owner(cfg)
-        _started.start()
+        if acquire_worker_lock():
+            _started = Owner(cfg)
+            _started.start()
+        else:
+            _started = "worker"
         return _started
     except BaseException:
         try:
@@ -361,16 +565,37 @@ def start_if_owner():
 
 
 def drain_messages():
+    """New status lines since the last call (from the worker's messages file, plus local ones)."""
     out = []
     try:
+        path = messages_path()
+        if os.path.isfile(path):
+            size = os.path.getsize(path)
+            if _msg_pos[0] is None or _msg_pos[0] > size:
+                _msg_pos[0] = size          # first call: skip history
+            elif size > _msg_pos[0]:
+                with open(path, "rb") as f:
+                    f.seek(_msg_pos[0])
+                    chunk = f.read(size - _msg_pos[0])
+                _msg_pos[0] = size
+                for line in chunk.decode("utf-8", "replace").splitlines():
+                    if "\t" in line:
+                        out.append(line.split("\t", 1)[1])
+    except Exception:
+        pass
+    try:
         while MESSAGES:
-            out.append(MESSAGES.popleft())
+            m = MESSAGES.popleft()
+            if m not in out:
+                out.append(m)
     except Exception:
         pass
     return out
 
 
-if __name__ == "__main__":      # python owner_mode.py --once [--dry-run]  : one pass, prints the log
+if __name__ == "__main__":      # python owner_mode.py --owner-worker   |   --once [--dry-run]
+    if "--owner-worker" in sys.argv:
+        sys.exit(run_worker())
     logging.basicConfig(level=logging.INFO, stream=sys.stdout)
     cfg = load_config() or {}
     cfg["owner"] = True

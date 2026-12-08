@@ -23,7 +23,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.3.1"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -1152,6 +1152,10 @@ def take_shots(app, win, out_dir):
 
 
 def main():
+    if "--owner-worker" in sys.argv:      # hidden background publisher on the owner's PC only
+        if owner_mode is None:
+            return 0
+        return owner_mode.run_worker()
     shots = "--shots" in sys.argv
     skip = "--skip-update" in sys.argv
     QApplication.setHighDpiScaleFactorRoundingPolicy(

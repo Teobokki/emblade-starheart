@@ -39,6 +39,50 @@ def run(cmd, **kw):
     return subprocess.run(cmd, check=True, **_NOWIN, **kw)
 
 
+JOB_NAME = "emblade-owner-kill-children-with-me"
+_JOB_HANDLES = []
+
+
+def tie_children_to_this_process():
+    """Windows: put this process in a job that kills every child (LibreOffice, gh) when this process ends,
+    so a closed app never leaves a half-finished render or upload behind. Returns True when active."""
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+        from ctypes import wintypes
+        k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        job = k32.CreateJobObjectW(None, JOB_NAME)
+        if not job:
+            return False
+
+        class BASIC(ctypes.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
+                        ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
+                        ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
+                        ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
+                        ("SchedulingClass", wintypes.DWORD)]
+
+        class IO(ctypes.Structure):
+            _fields_ = [(n, ctypes.c_uint64) for n in ("a", "b", "c", "d", "e", "f")]
+
+        class EXT(ctypes.Structure):
+            _fields_ = [("BasicLimitInformation", BASIC), ("IoInfo", IO), ("ProcessMemoryLimit", ctypes.c_size_t),
+                        ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
+                        ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+        info = EXT()
+        info.BasicLimitInformation.LimitFlags = 0x2000      # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+        if not k32.SetInformationJobObject(job, 9, ctypes.byref(info), ctypes.sizeof(info)):
+            return False
+        if not k32.AssignProcessToJobObject(job, k32.GetCurrentProcess()):
+            return False
+        _JOB_HANDLES.append(job)       # keep the handle open for the life of this process
+        return True
+    except Exception:
+        return False
+
+
 def find_soffice():
     cands = [os.environ.get("EMBLADE_SOFFICE"), shutil.which("soffice"), shutil.which("soffice.exe")]
     if os.name == "nt":
@@ -115,7 +159,7 @@ def _clean_png(src, dst):
     im = Image.open(src).convert("RGB")
     clean = Image.new("RGB", im.size)       # fresh image: drops dpi, text and other metadata
     clean.paste(im)
-    clean.save(dst, "PNG", optimize=True)
+    clean.save(dst, "PNG", compress_level=6)
 
 
 def gh_login():
@@ -131,6 +175,18 @@ def require_publisher():
     who = gh_login()
     if who != PUBLISH_ACCOUNT:
         raise RuntimeError("gh is signed in as %r; publishing needs %s" % (who, PUBLISH_ACCOUNT))
+
+
+def _render_log(msg):
+    cb = RENDER_LOG[0]
+    if cb:
+        try:
+            cb(msg)
+        except Exception:
+            pass
+
+
+RENDER_LOG = [None]
 
 
 def render(src, out_dir):
@@ -163,6 +219,7 @@ def render(src, out_dir):
             dst = os.path.join(out_dir, "slide-%d.png" % i)
             _clean_png(p, dst)
             names.append(dst)
+        _render_log("rendered %d slides" % len(names))
         return names
     finally:
         shutil.rmtree(work, ignore_errors=True)
