@@ -26,7 +26,7 @@ import slide_pack
 
 RENDER_DPI = 150
 HERE = os.path.dirname(os.path.abspath(__file__))
-_NOWIN = {"creationflags": 0x08000000} if os.name == "nt" else {}      # CREATE_NO_WINDOW
+_NOWIN = {"creationflags": 0x08000000 | 0x00004000} if os.name == "nt" else {}      # CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY
 
 
 class DeckError(Exception):

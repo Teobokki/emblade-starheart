@@ -119,11 +119,42 @@ def default_dirs():
 DECK_EXTS = (".pptx", ".pptm")
 
 
+def open_shared(path):
+    """Open a file for reading WITHOUT blocking the editor: on Windows the handle is opened with
+    FILE_SHARE_READ|WRITE|DELETE, so PowerPoint can still replace/rename the file while we read it
+    (Python's open() omits share-delete, which makes PowerPoint's save fail with 'file in use')."""
+    if os.name != "nt":
+        return open(path, "rb")
+    import ctypes
+    import msvcrt
+    from ctypes import wintypes
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateFileW.restype = wintypes.HANDLE
+    k32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    h = k32.CreateFileW(os.path.abspath(path), 0x80000000, 7, None, 3, 0x80, None)   # GENERIC_READ, share R|W|D, OPEN_EXISTING
+    if h in (None, wintypes.HANDLE(-1).value, 0xFFFFFFFF, -1):
+        raise ctypes.WinError(ctypes.get_last_error())
+    fd = msvcrt.open_osfhandle(h, os.O_RDONLY | getattr(os, "O_BINARY", 0))
+    return os.fdopen(fd, "rb")
+
+
+def lower_priority():
+    """Run this process (and the LibreOffice it starts) at below-normal priority so PowerPoint stays responsive."""
+    if os.name == "nt":
+        try:
+            import ctypes
+            k32 = ctypes.windll.kernel32
+            k32.SetPriorityClass(k32.GetCurrentProcess(), 0x00004000)     # BELOW_NORMAL_PRIORITY_CLASS
+        except Exception:
+            pass
+
+
 def media_fingerprint(path):
     """sha256 of every embedded picture in a pptx (ppt/media/*). Used to recognise the deck by content."""
     out = set()
     try:
-        with zipfile.ZipFile(path) as z:
+        with open_shared(path) as fh, zipfile.ZipFile(fh) as z:
             for n in z.namelist():
                 if n.startswith("ppt/media/") and not n.endswith("/"):
                     out.add(hashlib.sha256(z.read(n)).hexdigest())
@@ -161,12 +192,17 @@ _fp_cache = {}
 
 
 def _cached_fp(path, st):
+    if time.time() - st.st_mtime < 60:
+        return set()        # still being edited/saved: never read it (the next scan sees it once it has settled)
     key = (path, st.st_size, st.st_mtime)
     if key not in _fp_cache:
         if len(_fp_cache) > 200:
             _fp_cache.clear()
         _fp_cache[key] = media_fingerprint(path)
     return _fp_cache[key]
+
+
+_walk = [0.0, [], None]
 
 
 def find_decks(cfg):
@@ -187,24 +223,28 @@ def find_decks(cfg):
             cands.append((st.st_mtime, st.st_size, p, st))
         except OSError:
             pass
-    for root in (cfg.get("deck_dirs") or default_dirs()):
-        depth0 = root.rstrip("\\/").count(os.sep)
+    now = time.time()
+    if now - _walk[0] > 20 or _walk[2] is not cfg:      # walking Downloads/OneDrive every 4 s is wasteful: rescan every 20 s
+        paths = []
+        for root in (cfg.get("deck_dirs") or default_dirs()):
+            depth0 = root.rstrip("\\/").count(os.sep)
+            try:
+                for dp, dns, fns in os.walk(root):
+                    if dp.count(os.sep) - depth0 >= 3:
+                        dns[:] = []
+                    for fn in fns:
+                        low = fn.lower()
+                        if low.endswith(DECK_EXTS) and not low.startswith("~$"):
+                            paths.append(os.path.join(dp, fn))
+            except Exception:
+                pass
+        _walk[:] = [now, paths, cfg]
+    for p in _walk[1]:
         try:
-            for dp, dns, fns in os.walk(root):
-                if dp.count(os.sep) - depth0 >= 3:
-                    dns[:] = []
-                for fn in fns:
-                    low = fn.lower()
-                    if not low.endswith(DECK_EXTS) or low.startswith("~$"):
-                        continue
-                    p = os.path.join(dp, fn)
-                    try:
-                        st = os.stat(p)
-                    except OSError:
-                        continue
-                    cands.append((st.st_mtime, st.st_size, p, st))
-        except Exception:
-            pass
+            st = os.stat(p)
+        except OSError:
+            continue
+        cands.append((st.st_mtime, st.st_size, p, st))
     found, seen = [], set()
     for mtime, size, p, st in cands:
         k = os.path.normcase(os.path.abspath(p))
@@ -256,7 +296,7 @@ def stable_copy(path, dst, min_age):
     st = os.stat(path)
     if time.time() - st.st_mtime < min_age:
         return None
-    with open(path, "rb") as f, open(dst, "wb") as out:      # fails while another app holds it exclusively
+    with open_shared(path) as f, open(dst, "wb") as out:      # fails only while another app holds it exclusively; never blocks the editor
         shutil.copyfileobj(f, out)
     st2 = os.stat(path)
     if (st2.st_size, st2.st_mtime) != (st.st_size, st.st_mtime) or os.path.getsize(dst) != st.st_size:
@@ -458,7 +498,7 @@ class Owner(threading.Thread):
         self.state = self._load_state()
         self.stop_flag = threading.Event()
         self.poll = float(cfg.get("poll_seconds") or 4)
-        self.stable = float(cfg.get("stable_seconds") or 6)
+        self.stable = float(cfg.get("stable_seconds") or 12)
         self.dry_run = bool(cfg.get("dry_run"))
         self.auth_ok_at = 0.0
         self.last_auth = None
@@ -684,7 +724,6 @@ class Owner(threading.Thread):
             self.seen = sig
             self.fails = 0
             self.log.info("watching %s (%d bytes)", path, size)
-            remember_fingerprint(path)
         if sig == self.done_sig:
             return
         if time.time() - mtime < self.stable:
@@ -705,6 +744,7 @@ class Owner(threading.Thread):
             return
         if not sha:
             return
+        remember_fingerprint(snap)      # from our private copy, never from the file PowerPoint is saving
         live = read_live()
         if not live or live.get("source_sha256") != sha:
             if live is not None:
@@ -841,6 +881,7 @@ def run_worker():
         cfg = load_config()
         if cfg is None:
             return 0
+        lower_priority()
         if not acquire_worker_lock():
             return 0
         os.environ.setdefault("EMBLADE_BUILD_DIR", os.path.join(owner_dir(), "build"))
