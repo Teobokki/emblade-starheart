@@ -1,13 +1,13 @@
 {
-  "version": "1.5.1",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.5.1/Emblade-Starheart-Setup-1.5.1.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.5.1/Emblade-Starheart-Setup-1.5.1.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.5.1/Emblade-Starheart-Portable-1.5.1.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.5.1",
-  "sha256": "ecadbfeee834acfcc769258acfa8972bb44f9bc2f1b97c3813e435705ee56201",
-  "size": 64211263,
-  "portable_sha256": "59c3afa731e17ed094ce7f2ee24bdc4bd6a4e626299f602c45cfe2fc0eb7ed3b",
-  "portable_size": 74931973,
-  "published": "2026-12-09",
-  "notes": "Emblade Starheart™ 1.5.1 — fixes PowerPoint struggling to save while owner mode is running."
+  "version": "1.6.0",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.0/Emblade-Starheart-Setup-1.6.0.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.0/Emblade-Starheart-Setup-1.6.0.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.0/Emblade-Starheart-Portable-1.6.0.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.0",
+  "sha256": "8f4fca69835543cac9534a85907a71a4f6439623e96aae91c00852ebb12ab856",
+  "size": 64225860,
+  "portable_sha256": "52e1c9cc2d3317820d7ed9de477250517e700dc6202f8d8c9092d6e983262ae8",
+  "portable_size": 74943496,
+  "published": "2026-12-10",
+  "notes": "Emblade Starheart™ 1.6.0 — the home screen is now an image board with a picture posted by EX."
 }
