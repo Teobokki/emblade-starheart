@@ -468,6 +468,22 @@ def submit_post(items):
     return jid
 
 
+def submit_board(path):
+    """GUI side: queue ONE picture for the image board. The publishing worker uploads it and keeps going if the
+    window closes (resumes after a restart). Returns the job id."""
+    check_image(path)
+    jid = "board-" + time.strftime("%Y%m%d-%H%M%S") + "-%04d" % (int(time.time() * 1000) % 10000)
+    d = os.path.join(jobs_dir(), jid + ".tmp")
+    os.makedirs(d, exist_ok=True)
+    name = "picture" + os.path.splitext(path)[1].lower()
+    shutil.copyfile(path, os.path.join(d, name))
+    with open(os.path.join(d, "job.json"), "w", encoding="utf-8") as f:
+        json.dump({"id": jid, "kind": "board", "file": name, "source": os.path.basename(path), "created": int(time.time())}, f)
+    os.rename(d, os.path.join(jobs_dir(), jid))
+    post_message("Image board: picture queued")
+    return jid
+
+
 def job_status(jid):
     """{'pct': 0-100, 'msg': str, 'done': bool, 'ok': bool|None, 'version': int|None}"""
     for base in (os.path.join(jobs_dir(), jid), os.path.join(posted_dir(), jid)):
@@ -597,9 +613,39 @@ class Owner(threading.Thread):
                 self.job_fails = getattr(self, "job_fails", 0) + 1
                 self.log.exception("post job %s failed (attempt %d)", n, self.job_fails)
                 self._jprogress(d, 0, "Failed, trying again shortly: %s" % str(e)[:140])
-                self.say("%s: post failed, retrying" % MEDIA_NAME)
+                self.say("Post failed, retrying")
                 self.job_retry_at = time.time() + min(600, 30 * (2 ** min(self.job_fails, 4)))
             return          # one job per tick
+
+    def board_job(self, d, job, jp):
+        """Publish the job's picture as the image board (resumable: the version is fixed in job.json first)."""
+        import board
+        self.log.info("board job %s (%s)", job["id"], job.get("source"))
+        if not self.dry_run and not self.authed():
+            self._jprogress(d, 0, "Waiting for GitHub sign-in as %s\u2026" % PUBLISHER)
+            self.job_retry_at = time.time() + 30
+            return
+        if not self.dry_run and not job.get("version"):
+            job["version"] = board.current_version() + 1
+            with open(jp, "w", encoding="utf-8") as f:
+                json.dump(job, f)
+        res = board.publish(os.path.join(d, job["file"]), version=job.get("version") or 1, dry_run=self.dry_run,
+                            log=self.log.info, progress=lambda p, m: self._jprogress(d, p, m))
+        self.job_fails = 0
+        if self.dry_run:
+            msg = "Image board: dry run, picture shown here only; nothing published"
+        elif res["store"] is False:
+            msg = "Image board: posted for players (board %d). The HYPERION DIGITAL EX update failed; it was not retried." % res["version"]
+        else:
+            msg = "Image board: posted (board %d). Players and HYPERION DIGITAL EX get it automatically." % res["version"]
+        try:
+            os.remove(os.path.join(d, job["file"]))      # the picture now lives on the board; the original stays in Downloads
+        except OSError:
+            pass
+        self._jfinish(d, True, msg, res["version"])
+        dest = os.path.join(posted_dir(), os.path.basename(d))
+        shutil.rmtree(dest, ignore_errors=True)
+        shutil.move(d, dest)
 
     def post_job(self, d):
         """Append the job's images to the current official deck PDF and publish it as the next deck (resumable)."""
@@ -608,6 +654,8 @@ class Owner(threading.Thread):
         jp = os.path.join(d, "job.json")
         job = _read_json(jp)
         jid = job["id"]
+        if job.get("kind") == "board":
+            return self.board_job(d, job, jp)
         self.log.info("post job %s: %d image(s)", jid, len(job["items"]))
         if not self.dry_run and not self.authed():
             self._jprogress(d, 0, "Waiting for GitHub sign-in as %s\u2026" % PUBLISHER)

@@ -16,6 +16,7 @@ import tempfile
 import shutil
 import slide_pack
 import deck_pdf
+import board
 try:
     import owner_mode          # owner-only auto publish; inert unless this PC has the owner setup
 except Exception:
@@ -25,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.6.0"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -813,7 +814,6 @@ def bundled_slide_count():
 
 
 
-MEDIA_NAME = "Emblade Starheart media\u2122"
 
 
 def downloads_dir():
@@ -826,54 +826,97 @@ def downloads_dir():
     return d if os.path.isdir(d) else home
 
 
+class BoardView(QWidget):
+    """The image board: one picture shown whole (never cropped) in a rounded frame. Read-only for players; on the
+    owner's PC the frame is clickable and opens the picture chooser."""
+    clicked = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.pm = None
+        self.owner = False
+        self.setMinimumSize(360, 220)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+
+    def set_picture(self, path):
+        pm = QPixmap(path) if path else QPixmap()
+        self.pm = pm if not pm.isNull() else None
+        self.update()
+
+    def set_owner(self, on):
+        self.owner = bool(on)
+        self.setCursor(Qt.PointingHandCursor if self.owner else Qt.ArrowCursor)
+        self.setToolTip("Click to choose a picture from your Downloads" if self.owner else "")
+        self.update()
+
+    def mouseReleaseEvent(self, ev):
+        if self.owner and ev.button() == Qt.LeftButton:
+            self.clicked.emit()
+
+    def paintEvent(self, ev):
+        from PySide6.QtGui import QPainterPath
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        r = self.rect().adjusted(1, 1, -1, -1)
+        path = QPainterPath()
+        path.addRoundedRect(r, 16, 16)
+        p.fillPath(path, QColor(PANEL))
+        if self.pm is not None:
+            inner = r.adjusted(8, 8, -8, -8)
+            sc = self.pm.scaled(inner.size() * self.devicePixelRatioF(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            sc.setDevicePixelRatio(self.devicePixelRatioF())
+            w, h = sc.width() / self.devicePixelRatioF(), sc.height() / self.devicePixelRatioF()
+            x, y = inner.x() + (inner.width() - w) / 2, inner.y() + (inner.height() - h) / 2
+            clip = QPainterPath()
+            clip.addRoundedRect(x, y, w, h, 10, 10)
+            p.setClipPath(clip)
+            p.drawPixmap(int(x), int(y), sc)
+            p.setClipping(False)
+        else:
+            p.setPen(QColor(MUT))
+            f = p.font()
+            f.setPointSize(11)
+            p.setFont(f)
+            msg = ("Click here to choose a picture from your Downloads" if self.owner
+                   else "Nothing on the board yet")
+            p.drawText(r, Qt.AlignCenter, msg)
+        p.setClipping(False)
+        p.setPen(QPen(QColor(BORDER), 1))
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(path)
+        p.end()
+
+
 class HomePage(QWidget):
-    start = Signal()
-    media = Signal()
+    """Home screen: the EX badge, the title, the image board and the copyright line. No buttons."""
+    pick = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("home")
         v = QVBoxLayout(self)
-        v.setContentsMargins(40, 32, 40, 24)
+        v.setContentsMargins(40, 22, 40, 18)
         v.setSpacing(0)
-        v.addStretch(2)
-        logo = QLabel()
-        logo.setAlignment(Qt.AlignCenter)
-        pm = QPixmap(res_path("assets", "emblem.png"))
-        logo.setPixmap(pm.scaled(140, 140, Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        v.addWidget(logo, 0, Qt.AlignCenter)
-        v.addSpacing(28)
         kicker = QLabel("EX PRESENTS")
         kicker.setObjectName("kicker")
         kicker.setAlignment(Qt.AlignCenter)
         v.addWidget(kicker)
-        v.addSpacing(8)
+        v.addSpacing(6)
         hero = QLabel(APP)
         hero.setObjectName("hero")
         hero.setAlignment(Qt.AlignCenter)
-        hero.setWordWrap(True)
         v.addWidget(hero)
-        v.addSpacing(36)
-        row = QHBoxLayout()
-        row.setSpacing(12)
-        row.addStretch(1)
-        b = QPushButton(APP)
-        b.setObjectName("accent")
-        b.setCursor(Qt.PointingHandCursor)
-        b.clicked.connect(self.start.emit)
-        SoftGlow(b, ACC, 14, 34, 110)
-        row.addWidget(b)
-        self.btn_media = QPushButton(MEDIA_NAME)          # owner PC only; hidden for players
-        self.btn_media.setObjectName("accent")
-        self.btn_media.setCursor(Qt.PointingHandCursor)
-        self.btn_media.clicked.connect(self.media.emit)
-        SoftGlow(self.btn_media, ACC, 14, 34, 110)
-        self.btn_media.hide()
-        row.addWidget(self.btn_media)
-        row.addStretch(1)
-        v.addLayout(row)
-        v.addStretch(3)
-        v.addStretch(3)
+        v.addSpacing(18)
+        self.board = BoardView()
+        self.board.clicked.connect(self.pick.emit)
+        v.addWidget(self.board, 1)
+        v.addSpacing(8)
+        self.caption = QLabel("")
+        self.caption.setObjectName("muted")
+        self.caption.setAlignment(Qt.AlignCenter)
+        v.addWidget(self.caption)
+        v.addSpacing(8)
         foot = QLabel(COPYRIGHT)
         foot.setObjectName("foot")
         foot.setAlignment(Qt.AlignCenter)
@@ -887,189 +930,12 @@ class HomePage(QWidget):
         self.ex_badge.move(20, 16)
         self.ex_badge.raise_()
 
-    def set_owner_buttons(self, on):
-        self.btn_media.setVisible(bool(on))
+    def set_owner(self, on):
+        self.board.set_owner(on)
 
-
-class MediaPage(QWidget):
-    """Owner only: post new character images as extra slides at the end of the official deck."""
-    home = Signal()
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setObjectName("home")
-        self.rows = []
-        self._job = None
-        v = QVBoxLayout(self)
-        v.setContentsMargins(32, 22, 32, 18)
-        v.setSpacing(0)
-        top = QHBoxLayout()
-        self.btn_home = QPushButton(APP)
-        self.btn_home.setObjectName("accent")
-        self.btn_home.setCursor(Qt.PointingHandCursor)
-        self.btn_home.setToolTip("Back to the home screen")
-        self.btn_home.clicked.connect(self.home.emit)
-        SoftGlow(self.btn_home, ACC, 10, 26, 100)
-        top.addWidget(self.btn_home)
-        top.addStretch(1)
-        v.addLayout(top)
-        v.addSpacing(18)
-        kicker = QLabel("OWNER")
-        kicker.setObjectName("kicker")
-        v.addWidget(kicker)
-        v.addSpacing(6)
-        title = QLabel(MEDIA_NAME)
-        title.setObjectName("mediatitle")
-        v.addWidget(title)
-        v.addSpacing(8)
-        intro = QLabel("Use this when the PowerPoint deck is not updating. Choose character images, add an optional name, "
-                       "then POST: they are added as new slides at the end of the current official deck and every player "
-                       "gets them. A later PowerPoint save publishes the PowerPoint as the deck again, so add the "
-                       "characters to the PowerPoint as well.")
-        intro.setObjectName("muted")
-        intro.setWordWrap(True)
-        v.addWidget(intro)
-        v.addSpacing(14)
-        self.scroll = QScrollArea()
-        self.scroll.setWidgetResizable(True)
-        self.holder = QWidget()
-        self.holder.setObjectName("home")
-        self.rlay = QVBoxLayout(self.holder)
-        self.rlay.setContentsMargins(0, 0, 0, 0)
-        self.rlay.setSpacing(8)
-        self.empty = QLabel("No images chosen yet.")
-        self.empty.setObjectName("muted")
-        self.rlay.addWidget(self.empty)
-        self.rlay.addStretch(1)
-        self.scroll.setWidget(self.holder)
-        v.addWidget(self.scroll, 1)
-        v.addSpacing(12)
-        bar = QHBoxLayout()
-        bar.setSpacing(10)
-        self.btn_choose = QPushButton("Choose images\u2026")
-        self.btn_choose.setObjectName("flat")
-        self.btn_choose.clicked.connect(self.choose_images)
-        bar.addWidget(self.btn_choose)
-        self.status = QLabel("")
-        self.status.setObjectName("muted")
-        self.status.setWordWrap(True)
-        bar.addWidget(self.status, 1)
-        self.btn_post = QPushButton("POST")
-        self.btn_post.setObjectName("accent")
-        self.btn_post.setCursor(Qt.PointingHandCursor)
-        self.btn_post.setEnabled(False)
-        self.btn_post.clicked.connect(self.post)
-        SoftGlow(self.btn_post, ACC, 10, 26, 100)
-        bar.addWidget(self.btn_post)
-        v.addLayout(bar)
-        v.addSpacing(10)
-        self.bar = QProgressBar()
-        self.bar.setRange(0, 100)
-        self.bar.setTextVisible(False)
-        self.bar.setValue(0)
-        v.addWidget(self.bar)
-        v.addSpacing(8)
-        foot = QLabel(COPYRIGHT)
-        foot.setObjectName("foot")
-        foot.setAlignment(Qt.AlignCenter)
-        v.addWidget(foot)
-        self.timer = QTimer(self)
-        self.timer.setInterval(500)
-        self.timer.timeout.connect(self._poll)
-
-    def choose_images(self):
-        paths, _f = QFileDialog.getOpenFileNames(
-            self, "Choose character images", downloads_dir(),
-            "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)")
-        if paths:
-            self.add_images(paths)
-
-    def add_images(self, paths):
-        bad = []
-        for pth in paths:
-            try:
-                owner_mode.check_image(pth)
-            except Exception as e:
-                bad.append(str(e))
-                continue
-            if len(self.rows) >= owner_mode.MAX_POST_IMAGES:
-                bad.append("At most %d images at a time." % owner_mode.MAX_POST_IMAGES)
-                break
-            self._add_row(pth)
-        self.status.setText(("Skipped: " + "; ".join(bad[:2])) if bad else "")
-        self._sync()
-
-    def _add_row(self, pth):
-        w = QWidget()
-        w.setObjectName("mediarow")
-        h = QHBoxLayout(w)
-        h.setContentsMargins(10, 8, 10, 8)
-        h.setSpacing(12)
-        th = QLabel()
-        pm = QPixmap(pth).scaled(96, 54, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        th.setPixmap(round_pixmap(pm, 6))
-        th.setFixedSize(96, 54)
-        h.addWidget(th)
-        name = QLabel(os.path.basename(pth))
-        name.setObjectName("muted")
-        name.setMinimumWidth(120)
-        name.setMaximumWidth(220)
-        h.addWidget(name)
-        edit = QLineEdit()
-        edit.setPlaceholderText("Name / caption (optional)")
-        edit.setMaxLength(120)
-        h.addWidget(edit, 1)
-        rm = QPushButton("Remove")
-        rm.setObjectName("flat")
-        h.addWidget(rm)
-        row = {"path": pth, "edit": edit, "widget": w}
-        rm.clicked.connect(lambda _=False, r=row: self._remove(r))
-        self.rlay.insertWidget(self.rlay.count() - 1, w)
-        self.rows.append(row)
-
-    def _remove(self, row):
-        if self._job:
-            return
-        self.rows.remove(row)
-        row["widget"].setParent(None)
-        row["widget"].deleteLater()
-        self._sync()
-
-    def _sync(self):
-        self.empty.setVisible(not self.rows)
-        self.btn_post.setEnabled(bool(self.rows) and not self._job)
-        self.btn_choose.setEnabled(not self._job)
-
-    def post(self):
-        items = [(r["path"], r["edit"].text()) for r in self.rows]
-        try:
-            self._job = owner_mode.submit_post(items)
-        except Exception as e:
-            self.status.setText("Could not queue the post: %s" % e)
-            return
-        self.bar.setValue(0)
-        self.status.setText("Queued\u2026")
-        self._sync()
-        self.timer.start()
-
-    def _poll(self):
-        try:
-            st = owner_mode.job_status(self._job)
-        except Exception:
-            return
-        self.bar.setValue(st["pct"])
-        self.status.setText(st["msg"])
-        if st["done"]:
-            self.timer.stop()
-            self._job = None
-            if st["ok"]:
-                for r in list(self.rows):
-                    r["widget"].setParent(None)
-                    r["widget"].deleteLater()
-                self.rows = []
-            self._sync()
-            self.done_message = (st["ok"], st["msg"])
-            notify(self, st["msg"] if st["ok"] else "The post did not go through.\n" + st["msg"], warn=not st["ok"])
+    def set_picture(self, path, updated=""):
+        self.board.set_picture(path)
+        self.caption.setText(("Posted %s" % updated) if (path and updated) else "")
 
 
 class Main(QMainWindow):
@@ -1136,8 +1002,7 @@ class Main(QMainWindow):
         v.addWidget(self.stack, 1)
 
         self.home = HomePage()
-        self.home.start.connect(self.start_deck)
-        self.home.media.connect(self.show_media)
+        self.home.pick.connect(self.pick_board_picture)          # owner PC only (the board is clickable only there)
         self.stack.addWidget(self.home)
 
         viewer = QWidget()
@@ -1183,11 +1048,6 @@ class Main(QMainWindow):
         b_open_file.setIconSize(QSize(16, 16))
         b_open_file.clicked.connect(self.update_game)
         SoftGlow(b_open_file, ACC, 2, 18, 80, alpha_rest=0)
-        self.btn_media_bar = QPushButton(MEDIA_NAME)       # owner PC only
-        self.btn_media_bar.setObjectName("flat")
-        self.btn_media_bar.clicked.connect(self.show_media)
-        self.btn_media_bar.hide()
-        bh.addWidget(self.btn_media_bar)
         bh.addWidget(b_open_file)
         vv.addWidget(bar)
 
@@ -1195,9 +1055,6 @@ class Main(QMainWindow):
         self.thumbs.jumped.connect(self.goto_slide)
         vv.addWidget(self.thumbs)
         self.stack.addWidget(viewer)
-        self.media = MediaPage()
-        self.media.home.connect(self.show_home)
-        self.stack.addWidget(self.media)          # index 2, owner only
 
         self._build_menus()
         self.status = QStatusBar()
@@ -1214,9 +1071,19 @@ class Main(QMainWindow):
         QShortcut(QKeySequence(Qt.Key_F5), self, self.start_present)
         QShortcut(QKeySequence("Ctrl+O"), self, self.update_game)
         QShortcut(QKeySequence(Qt.Key_Escape), self, self._esc)
+        QShortcut(QKeySequence(Qt.Key_Return), self, self._enter)
+        self._board_stamp = -1
+        self._board_thread = None
+        self._board_at = 0
 
         self.show_home()
         self._refresh()
+        if "--shots" in sys.argv:
+            self._board_at = time.time()          # screenshots/tests never touch the network
+        try:
+            self._refresh_board()
+        except Exception:
+            pass
         self._owner = None
         if owner_mode is not None and "--shots" not in sys.argv:
             self._owner = owner_mode.start_if_owner()
@@ -1228,6 +1095,10 @@ class Main(QMainWindow):
         act_upd.setShortcut(QKeySequence("Ctrl+O"))
         act_upd.triggered.connect(self.update_game)
         f.addAction(act_upd)
+        self.act_board = QAction("Post board picture\u2026", self)      # owner PC only
+        self.act_board.triggered.connect(self.pick_board_picture)
+        self.act_board.setVisible(False)
+        f.addAction(self.act_board)
         f.addSeparator()
         f.addAction("Exit", self.close)
         v = mb.addMenu("View")
@@ -1250,19 +1121,78 @@ class Main(QMainWindow):
         self.btn_home.setEnabled(False)
         self.status.showMessage(COPYRIGHT)
 
-    def show_media(self):
-        if not getattr(self, "_media_ok", False):
-            return
-        self.stack.setCurrentIndex(2)
-        self.btn_home.setEnabled(True)
-        self.status.showMessage(MEDIA_NAME + "  \u00b7  " + COPYRIGHT)
+    def _enter(self):
+        if self.stack.currentIndex() == 0:
+            self.start_deck()
 
     def _set_media_ok(self, on):
+        """Owner PC only: the board becomes clickable and File > Post board picture appears."""
         self._media_ok = bool(on)
-        self.home.set_owner_buttons(on)
-        self.btn_media_bar.setVisible(bool(on))
-        if not on and self.stack.currentIndex() == 2:
-            self.show_home()
+        self.home.set_owner(on)
+        self.act_board.setVisible(bool(on))
+
+    def _refresh_board(self):
+        """Show the cached board picture; fetch a newer one from GitHub in the background (every 10 minutes)."""
+        st = board.stamp()
+        if st != self._board_stamp:
+            self._board_stamp = st
+            have = board.cached()
+            self.home.set_picture(have[0] if have else None, have[2] if have else "")
+        t = self._board_thread
+        if t is not None and not t.is_alive():
+            self._board_thread = None
+        if self._board_thread is None and time.time() - self._board_at > 600:
+            self._board_at = time.time()
+            self._board_thread = threading.Thread(target=self._board_sync, daemon=True)
+            self._board_thread.start()
+
+    @staticmethod
+    def _board_sync():
+        try:
+            board.sync(USER_AGENT)
+        except Exception:
+            pass          # offline or nothing posted yet: the cached picture (or the empty board) stays
+
+    def pick_board_picture(self):
+        """Owner only: choose ONE picture (file chooser opens in Downloads), confirm, then the worker publishes it."""
+        if not getattr(self, "_media_ok", False) or owner_mode is None:
+            return
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(self, "Choose the board picture", downloads_dir(),
+                                              "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*.*)")
+        if not path:
+            return
+        try:
+            owner_mode.check_image(path)
+        except Exception as e:
+            notify(self, "That file can't be used: %s" % e, warn=True)
+            return
+        if not ask_box(self, "Post this picture on the Emblade Starheart\u2122 board?\n\n%s\n\n"
+                       "Everyone with the game or HYPERION DIGITAL EX will see it." % os.path.basename(path),
+                       "Post it", "Cancel"):
+            return
+        try:
+            jid = owner_mode.submit_board(path)
+        except Exception as e:
+            notify(self, "Could not queue the picture: %s" % e, warn=True)
+            return
+        dlg = AppDialog(self, "Posting the picture\u2026")
+        dlg.show()
+        res = None
+        t0 = time.time()
+        while time.time() - t0 < 900:
+            st = owner_mode.job_status(jid)
+            dlg.progress(st["pct"], 100, st["msg"] or None)
+            if st["done"]:
+                res = st
+                break
+            time.sleep(0.4)
+        dlg.close()
+        self._refresh_board()
+        if res is None:
+            notify(self, "Still posting in the background. The board updates when it is done.")
+        else:
+            notify(self, res["msg"] or ("Posted." if res["ok"] else "The post failed."), warn=not res["ok"])
 
     def _poll_owner_ready(self):
         """Owner PC only: show the media button once owner.json exists AND gh is signed in as the publisher."""
@@ -1405,6 +1335,10 @@ class Main(QMainWindow):
         except Exception:
             pass
         try:
+            self._refresh_board()
+        except Exception:
+            pass
+        try:
             r = self._render
             if r is not None and r.done.is_set():
                 self._render = None
@@ -1490,6 +1424,9 @@ class Main(QMainWindow):
             self._refresh()
 
     def next_slide(self):
+        if self.stack.currentIndex() == 0:
+            self.start_deck()          # no buttons on the board: Right / Space / Enter opens the slides
+            return
         if self.stack.currentIndex() == 1 and self.index < self.slide_count():
             self.index += 1
             self._refresh()
@@ -1566,27 +1503,33 @@ def take_shots(app, win, out_dir):
     app.processEvents()
     time.sleep(0.15)
     app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_home.png"))
-    # owner view: media button on home, then the media screen with two test images chosen
+    # board: empty (player), empty (owner), then one test picture (generated here; the shipped app has none)
+    win.grab().save(os.path.join(out_dir, "emblade_home_empty_player.png"))
     win._set_media_ok(True)
     app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_home_owner.png"))
-    win.show_media()
-    tdir = os.path.join(out_dir, "_tmp_imgs")
-    os.makedirs(tdir, exist_ok=True)
-    for i, nm in ((1, "Test Character One"), (2, "Test Character Two")):
-        shutil.copyfile(res_path("assets", "emblem_photo.png"), os.path.join(tdir, "char%d.png" % i))
-    win.media.add_images([os.path.join(tdir, "char1.png"), os.path.join(tdir, "char2.png")])
-    win.media.rows[0]["edit"].setText("Test Character One")
-    win.media.bar.setValue(45)
-    win.media.status.setText("Preparing slide 1 of 2\u2026")
+    win.grab().save(os.path.join(out_dir, "emblade_home_empty_owner.png"))
+    from PIL import Image, ImageDraw
+    im = Image.new("RGB", (1600, 900), (20, 22, 30))
+    d = ImageDraw.Draw(im)
+    for i in range(0, 1600, 80):
+        d.rectangle([i, 0, i + 40, 900], fill=(28, 32, 46))
+    d.ellipse([560, 180, 1040, 660], fill=(212, 160, 23))
+    d.text((700, 420), "TEST BOARD PICTURE", fill=(0, 0, 0))
+    buf = os.path.join(out_dir, "_board_test.png")
+    im.save(buf)
+    jpeg, size = board.encode_jpeg(buf, board.MAX_SIDE)
+    os.remove(buf)
+    board.install(jpeg, {"board_version": 1, "updated": "2026-12-10",
+                         "image": {"file": "board.jpg", "sha256": board.sha256_bytes(jpeg), "size": len(jpeg),
+                                   "width": size[0], "height": size[1], "url": board.ASSET_PREFIX + "1/board.jpg"}})
+    win._refresh_board()
     app.processEvents()
     time.sleep(0.15)
     app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_media.png"))
-    shutil.rmtree(tdir, ignore_errors=True)
-    win.media.rows = []
+    win.grab().save(os.path.join(out_dir, "emblade_home_owner.png"))
     win._set_media_ok(False)
+    app.processEvents()
+    win.grab().save(os.path.join(out_dir, "emblade_home.png"))
     win.start_deck()
     win.goto_slide(2)
     app.processEvents()

@@ -37,7 +37,7 @@ a = Analysis(
     pathex=['tools'],
     datas=[('assets', 'assets')] + _d,
     binaries=_b,
-    hiddenimports=_h + ['slide_pack', 'deck_pdf', 'owner_mode', 'publish_deck', 'pypdfium2', 'pypdfium2_raw'],
+    hiddenimports=_h + ['slide_pack', 'deck_pdf', 'owner_mode', 'board', 'publish_deck', 'pypdfium2', 'pypdfium2_raw'],
     excludes=excl,
     noarchive=False,
 )
