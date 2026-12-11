@@ -484,6 +484,79 @@ def submit_board(path):
     return jid
 
 
+BOARD_MAX_SCENES = 7
+
+
+def board_draft_dir():
+    d = os.path.join(owner_dir(), "board-draft")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def load_board_draft(published_paths):
+    """The owner's saved scene list [(path, source_name)], or None when there is no draft yet (then the published
+    scenes are the starting point)."""
+    d = board_draft_dir()
+    try:
+        j = _read_json(os.path.join(d, "draft.json"))
+        out = []
+        for it in j.get("scenes", [])[:BOARD_MAX_SCENES]:
+            p = os.path.join(d, it["file"])
+            if os.path.isfile(p):
+                out.append((p, it.get("source") or it["file"]))
+        return out
+    except Exception:
+        return None
+
+
+def save_board_draft(scenes):
+    """scenes: [(path, source_name)]. Copies are kept in owner\\board-draft so Downloads files can move."""
+    d = board_draft_dir()
+    tmp = os.path.join(d, "_new")
+    shutil.rmtree(tmp, ignore_errors=True)
+    os.makedirs(tmp, exist_ok=True)
+    items = []
+    for i, (p, src) in enumerate(scenes[:BOARD_MAX_SCENES], 1):
+        name = "scene-%d%s" % (i, os.path.splitext(p)[1].lower() or ".jpg")
+        shutil.copyfile(p, os.path.join(tmp, name))
+        items.append({"file": name, "source": src})
+    for n in os.listdir(d):
+        if n.startswith("scene-"):
+            os.remove(os.path.join(d, n))
+    for n in os.listdir(tmp):
+        os.replace(os.path.join(tmp, n), os.path.join(d, n))
+    shutil.rmtree(tmp, ignore_errors=True)
+    with open(os.path.join(d, "draft.json.tmp"), "w", encoding="utf-8") as f:
+        json.dump({"scenes": items}, f)
+    os.replace(os.path.join(d, "draft.json.tmp"), os.path.join(d, "draft.json"))
+    return load_board_draft([])
+
+
+def submit_board_scenes(paths):
+    """GUI side: queue the whole scene set (1..7 pictures, in order) for the worker. Returns the job id."""
+    paths = [p for p in paths if p]
+    if not paths:
+        raise ValueError("Add at least one scene.")
+    if len(paths) > BOARD_MAX_SCENES:
+        raise ValueError("%d scenes max." % BOARD_MAX_SCENES)
+    for p in paths:
+        check_image(p)
+    jid = "board-" + time.strftime("%Y%m%d-%H%M%S") + "-%04d" % (int(time.time() * 1000) % 10000)
+    d = os.path.join(jobs_dir(), jid + ".tmp")
+    os.makedirs(d, exist_ok=True)
+    files = []
+    for i, p in enumerate(paths, 1):
+        name = "scene-%d%s" % (i, os.path.splitext(p)[1].lower())
+        shutil.copyfile(p, os.path.join(d, name))
+        files.append(name)
+    with open(os.path.join(d, "job.json"), "w", encoding="utf-8") as f:
+        json.dump({"id": jid, "kind": "board", "files": files, "file": files[0], "source": "%d scene(s)" % len(files),
+                   "created": int(time.time())}, f)
+    os.rename(d, os.path.join(jobs_dir(), jid))
+    post_message("Image board: %d scene(s) queued" % len(files))
+    return jid
+
+
 def job_status(jid):
     """{'pct': 0-100, 'msg': str, 'done': bool, 'ok': bool|None, 'version': int|None}"""
     for base in (os.path.join(jobs_dir(), jid), os.path.join(posted_dir(), jid)):
@@ -629,19 +702,21 @@ class Owner(threading.Thread):
             job["version"] = board.current_version() + 1
             with open(jp, "w", encoding="utf-8") as f:
                 json.dump(job, f)
-        res = board.publish(os.path.join(d, job["file"]), version=job.get("version") or 1, dry_run=self.dry_run,
+        paths = [os.path.join(d, n) for n in (job.get("files") or [job["file"]])]      # 1.6.0 jobs have only "file"
+        res = board.publish(paths, version=job.get("version") or 1, dry_run=self.dry_run,
                             log=self.log.info, progress=lambda p, m: self._jprogress(d, p, m))
         self.job_fails = 0
         if self.dry_run:
-            msg = "Image board: dry run, picture shown here only; nothing published"
+            msg = "Image board: dry run, %d scene(s) shown here only; nothing published" % res.get("scenes", 1)
         elif res["store"] is False:
             msg = "Image board: posted for players (board %d). The HYPERION DIGITAL EX update failed; it was not retried." % res["version"]
         else:
             msg = "Image board: posted (board %d). Players and HYPERION DIGITAL EX get it automatically." % res["version"]
-        try:
-            os.remove(os.path.join(d, job["file"]))      # the picture now lives on the board; the original stays in Downloads
-        except OSError:
-            pass
+        for n in (job.get("files") or [job["file"]]):
+            try:
+                os.remove(os.path.join(d, n))      # the pictures now live on the board; the originals stay in Downloads
+            except OSError:
+                pass
         self._jfinish(d, True, msg, res["version"])
         dest = os.path.join(posted_dir(), os.path.basename(d))
         shutil.rmtree(dest, ignore_errors=True)

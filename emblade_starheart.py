@@ -26,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -826,17 +826,39 @@ def downloads_dir():
     return d if os.path.isdir(d) else home
 
 
+MAX_BOARD_SCENES = 7
+
+
 class BoardView(QWidget):
-    """The image board: one picture shown whole (never cropped) in a rounded frame. Read-only for players; on the
-    owner's PC the frame is clickable and opens the picture chooser."""
-    clicked = Signal()
+    """The image board: the current scene shown whole (never cropped) in a rounded frame, with small discreet
+    previous/next arrows at the sides and a small "1 / N" pill when there is more than one scene. Read-only."""
+    prev = Signal()
+    next = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.pm = None
         self.owner = False
+        self.pos = (1, 1)
         self.setMinimumSize(360, 220)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
+        css = ("QPushButton { background: rgba(10,10,12,150); color: %s; border: 1px solid rgba(255,255,255,40);"
+               " border-radius: 19px; font-size: 20px; padding: 0; min-width: 38px; max-width: 38px;"
+               " min-height: 38px; max-height: 38px; }"
+               "QPushButton:hover { background: rgba(245,168,4,190); color: #000000; border-color: %s; }" % (TXT, ACC))
+        self.btn_prev = QPushButton("\u2039", self)
+        self.btn_next = QPushButton("\u203a", self)
+        for bt, sig, tip in ((self.btn_prev, self.prev, "Previous scene (Left)"), (self.btn_next, self.next, "Next scene (Right)")):
+            bt.setStyleSheet(css)
+            bt.setCursor(Qt.PointingHandCursor)
+            bt.setToolTip(tip)
+            bt.setFocusPolicy(Qt.NoFocus)
+            bt.clicked.connect(sig.emit)
+            bt.hide()
+        self.badge = QLabel("", self)
+        self.badge.setStyleSheet("QLabel { background: rgba(10,10,12,150); color: %s; border-radius: 11px;"
+                                 " padding: 2px 10px; font-size: 12px; font-weight: 700; }" % TXT)
+        self.badge.hide()
 
     def set_picture(self, path):
         pm = QPixmap(path) if path else QPixmap()
@@ -845,13 +867,30 @@ class BoardView(QWidget):
 
     def set_owner(self, on):
         self.owner = bool(on)
-        self.setCursor(Qt.PointingHandCursor if self.owner else Qt.ArrowCursor)
-        self.setToolTip("Click to choose a picture from your Downloads" if self.owner else "")
         self.update()
 
-    def mouseReleaseEvent(self, ev):
-        if self.owner and ev.button() == Qt.LeftButton:
-            self.clicked.emit()
+    def set_position(self, i, n):
+        self.pos = (i, n)
+        many = n > 1
+        self.btn_prev.setVisible(many)
+        self.btn_next.setVisible(many)
+        self.badge.setVisible(many)
+        self.badge.setText("%d / %d" % (i, n))
+        self.badge.adjustSize()
+        self._place()
+
+    def _place(self):
+        y = (self.height() - self.btn_prev.height()) // 2
+        self.btn_prev.move(14, y)
+        self.btn_next.move(self.width() - self.btn_next.width() - 14, y)
+        self.badge.move((self.width() - self.badge.width()) // 2, self.height() - self.badge.height() - 14)
+        self.btn_prev.raise_()
+        self.btn_next.raise_()
+        self.badge.raise_()
+
+    def resizeEvent(self, ev):
+        super().resizeEvent(ev)
+        self._place()
 
     def paintEvent(self, ev):
         from PySide6.QtGui import QPainterPath
@@ -878,8 +917,8 @@ class BoardView(QWidget):
             f = p.font()
             f.setPointSize(11)
             p.setFont(f)
-            msg = ("Click here to choose a picture from your Downloads" if self.owner
-                   else "Nothing on the board yet")
+            msg = ("No scenes yet. Use + ADD SCENE below to add a picture from your Downloads (%d max)" % MAX_BOARD_SCENES
+                   if self.owner else "Nothing on the board yet")
             p.drawText(r, Qt.AlignCenter, msg)
         p.setClipping(False)
         p.setPen(QPen(QColor(BORDER), 1))
@@ -888,13 +927,45 @@ class BoardView(QWidget):
         p.end()
 
 
+class SceneThumb(QLabel):
+    """One small scene thumbnail in the owner's strip; click to show that scene."""
+    picked = Signal(int)
+
+    def __init__(self, i, path, current, parent=None):
+        super().__init__(parent)
+        self.i = i
+        self.setFixedSize(84, 50)
+        self.setAlignment(Qt.AlignCenter)
+        self.setCursor(Qt.PointingHandCursor)
+        pm = QPixmap(path)
+        if not pm.isNull():
+            self.setPixmap(round_pixmap(pm.scaled(80, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6))
+        self.setStyleSheet("QLabel { border: 2px solid %s; border-radius: 8px; background: %s; }"
+                           % (ACC if current else BORDER, PANEL))
+        self.setToolTip("Scene %d" % (i + 1))
+
+    def mouseReleaseEvent(self, ev):
+        if ev.button() == Qt.LeftButton:
+            self.picked.emit(self.i)
+
+
 class HomePage(QWidget):
-    """Home screen: the EX badge, the title, the image board and the copyright line. No buttons."""
-    pick = Signal()
+    """Home screen: the EX badge, the title, the image board (scenes) and the copyright line. Players get only small
+    arrows on the board. The owner also gets a scene strip and small scene controls."""
+    add_scene = Signal()
+    replace_scene = Signal()
+    delete_scene = Signal()
+    move_left = Signal()
+    move_right = Signal()
+    publish = Signal()
+    scene_picked = Signal(int)
+    prev_scene = Signal()
+    next_scene = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("home")
+        self.owner = False
         v = QVBoxLayout(self)
         v.setContentsMargins(40, 22, 40, 18)
         v.setSpacing(0)
@@ -909,13 +980,57 @@ class HomePage(QWidget):
         v.addWidget(hero)
         v.addSpacing(18)
         self.board = BoardView()
-        self.board.clicked.connect(self.pick.emit)
+        self.board.prev.connect(self.prev_scene.emit)
+        self.board.next.connect(self.next_scene.emit)
         v.addWidget(self.board, 1)
         v.addSpacing(8)
         self.caption = QLabel("")
         self.caption.setObjectName("muted")
         self.caption.setAlignment(Qt.AlignCenter)
         v.addWidget(self.caption)
+        # owner-only scene editor: thumbnail strip + small controls
+        self.editor = QWidget()
+        ev = QVBoxLayout(self.editor)
+        ev.setContentsMargins(0, 6, 0, 0)
+        ev.setSpacing(6)
+        strip = QHBoxLayout()
+        strip.setSpacing(8)
+        strip.addStretch(1)
+        self.strip = strip
+        self.thumbs = []
+        strip.addStretch(1)
+        ev.addLayout(strip)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch(1)
+        self.btn_add = QPushButton("+ ADD SCENE")
+        self.btn_add.setToolTip("Add a scene with a picture from your Downloads (%d max)" % MAX_BOARD_SCENES)
+        self.btn_replace = QPushButton("Replace")
+        self.btn_replace.setToolTip("Replace the picture of the scene shown")
+        self.btn_delete = QPushButton("Delete")
+        self.btn_delete.setToolTip("Delete the scene shown")
+        self.btn_ml = QPushButton("\u25c0 Move")
+        self.btn_ml.setToolTip("Move the scene shown one place to the left")
+        self.btn_mr = QPushButton("Move \u25b6")
+        self.btn_mr.setToolTip("Move the scene shown one place to the right")
+        self.btn_publish = QPushButton("PUBLISH SCENES")
+        self.btn_publish.setObjectName("accent")
+        self.btn_publish.setToolTip("Publish all scenes for players and HYPERION DIGITAL EX")
+        for bt, sig in ((self.btn_add, self.add_scene), (self.btn_replace, self.replace_scene),
+                        (self.btn_delete, self.delete_scene), (self.btn_ml, self.move_left),
+                        (self.btn_mr, self.move_right), (self.btn_publish, self.publish)):
+            if bt.objectName() != "accent":
+                bt.setObjectName("flat")
+            bt.setCursor(Qt.PointingHandCursor)
+            bt.clicked.connect(sig.emit)
+            row.addWidget(bt)
+        self.lbl_max = QLabel("%d max" % MAX_BOARD_SCENES)
+        self.lbl_max.setObjectName("muted")
+        row.addWidget(self.lbl_max)
+        row.addStretch(1)
+        ev.addLayout(row)
+        self.editor.hide()
+        v.addWidget(self.editor)
         v.addSpacing(8)
         foot = QLabel(COPYRIGHT)
         foot.setObjectName("foot")
@@ -931,11 +1046,45 @@ class HomePage(QWidget):
         self.ex_badge.raise_()
 
     def set_owner(self, on):
+        self.owner = bool(on)
         self.board.set_owner(on)
+        self.editor.setVisible(self.owner)
 
-    def set_picture(self, path, updated=""):
-        self.board.set_picture(path)
-        self.caption.setText(("Posted %s" % updated) if (path and updated) else "")
+    def set_scenes(self, paths, index, updated="", dirty=False):
+        """Show scene `index` (0-based) of `paths`."""
+        n = len(paths)
+        index = max(0, min(index, n - 1)) if n else 0
+        self.board.set_picture(paths[index] if n else None)
+        self.board.set_position(index + 1, n)
+        txt = ("Posted %s" % updated) if (n and updated) else ""
+        if self.owner:
+            txt = "Scene %d of %d%s" % (index + 1, n, "  \u00b7  not published yet" if dirty else "") if n else ""
+        self.caption.setText(txt)
+        if self.owner:
+            self._fill_strip(paths, index)
+            full = n >= MAX_BOARD_SCENES
+            self.btn_add.setVisible(not full)
+            self.lbl_max.setVisible(full)
+            self.btn_replace.setEnabled(n > 0)
+            self.btn_delete.setEnabled(n > 0)
+            self.btn_ml.setEnabled(index > 0)
+            self.btn_mr.setEnabled(n > 0 and index < n - 1)
+            self.btn_publish.setEnabled(dirty)
+
+    def _fill_strip(self, paths, index):
+        while self.strip.count():                 # clear everything, stretches included (no leftovers)
+            it = self.strip.takeAt(0)
+            if it.widget() is not None:
+                it.widget().hide()
+                it.widget().deleteLater()
+        self.strip.addStretch(1)
+        self.thumbs = []
+        for i, p in enumerate(paths):
+            t = SceneThumb(i, p, i == index, self.editor)
+            t.picked.connect(self.scene_picked.emit)
+            self.strip.addWidget(t)
+            self.thumbs.append(t)
+        self.strip.addStretch(1)
 
 
 class Main(QMainWindow):
@@ -1002,7 +1151,22 @@ class Main(QMainWindow):
         v.addWidget(self.stack, 1)
 
         self.home = HomePage()
-        self.home.pick.connect(self.pick_board_picture)          # owner PC only (the board is clickable only there)
+        h = self.home                                               # scene board
+        h.prev_scene.connect(lambda: self.scene_step(-1))
+        h.next_scene.connect(lambda: self.scene_step(1))
+        h.add_scene.connect(self.add_scene)                         # the rest are owner-only controls
+        h.replace_scene.connect(self.replace_scene)
+        h.delete_scene.connect(self.delete_scene)
+        h.move_left.connect(lambda: self.move_scene(-1))
+        h.move_right.connect(lambda: self.move_scene(1))
+        h.publish.connect(self.publish_scenes)
+        h.scene_picked.connect(self.pick_scene)
+        self.scene_i = 0
+        self.pub_scenes = []          # published scenes shown to players (and to the owner when there is no draft)
+        self.pub_updated = ""
+        self.pub_version = 0
+        self.draft = None             # owner: [(path, source name)] being edited, None = show the published scenes
+        self.draft_dirty = False
         self.stack.addWidget(self.home)
 
         viewer = QWidget()
@@ -1095,8 +1259,8 @@ class Main(QMainWindow):
         act_upd.setShortcut(QKeySequence("Ctrl+O"))
         act_upd.triggered.connect(self.update_game)
         f.addAction(act_upd)
-        self.act_board = QAction("Post board picture\u2026", self)      # owner PC only
-        self.act_board.triggered.connect(self.pick_board_picture)
+        self.act_board = QAction("Edit board scenes\u2026", self)      # owner PC only
+        self.act_board.triggered.connect(self.show_home)
         self.act_board.setVisible(False)
         f.addAction(self.act_board)
         f.addSeparator()
@@ -1130,14 +1294,186 @@ class Main(QMainWindow):
         self._media_ok = bool(on)
         self.home.set_owner(on)
         self.act_board.setVisible(bool(on))
+        if on:
+            self._load_draft()
+        self._show_scenes()
+
+    # ---- scene board ---------------------------------------------------------------------------
+    def _load_draft(self):
+        if owner_mode is None:
+            return
+        try:
+            d = owner_mode.load_board_draft([])
+        except Exception:
+            d = None
+        self.draft = d
+
+    def _owner_editing(self):
+        return bool(getattr(self, "_media_ok", False)) and self.draft is not None
+
+    def _scene_paths(self):
+        if self._owner_editing():
+            return [p for p, _s in self.draft]
+        return list(self.pub_scenes)
+
+    def _show_scenes(self):
+        paths = self._scene_paths()
+        self.scene_i = max(0, min(self.scene_i, len(paths) - 1)) if paths else 0
+        dirty = self._owner_editing() and (self.draft_dirty or self._draft_differs())
+        self.home.set_scenes(paths, self.scene_i, self.pub_updated if not self._owner_editing() else "", dirty)
+
+    def _draft_differs(self):
+        """True when the draft scenes are not the published scenes (compared as the published JPEGs would be)."""
+        try:
+            a = [board.sha256_bytes(board.encode_jpeg(p, board.MAX_SIDE)[0]) for p, _s in self.draft]
+            b = [board.sha256_bytes(open(p, "rb").read()) for p in self.pub_scenes]
+            return a != b
+        except Exception:
+            return True
+
+    def _save_draft(self):
+        try:
+            saved = owner_mode.save_board_draft(self.draft)
+            if saved is not None:
+                self.draft = saved
+        except Exception:
+            pass
+
+    def _start_draft(self):
+        """Owner: begin editing from the published scenes (copied) when there is no draft yet."""
+        if self.draft is None:
+            self.draft = [(p, os.path.basename(p)) for p in self.pub_scenes]
+
+    def scene_step(self, d):
+        n = len(self._scene_paths())
+        if n > 1:
+            self.scene_i = (self.scene_i + d) % n
+            self._show_scenes()
+
+    def pick_scene(self, i):
+        self.scene_i = i
+        self._show_scenes()
+
+    def _choose_picture(self, title):
+        from PySide6.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(self, title, downloads_dir(),
+                                              "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*.*)")
+        if not path:
+            return None
+        try:
+            owner_mode.check_image(path)
+        except Exception as e:
+            notify(self, "That file can't be used: %s" % e, warn=True)
+            return None
+        return path
+
+    def _owner_can_edit(self):
+        return bool(getattr(self, "_media_ok", False)) and owner_mode is not None
+
+    def add_scene(self):
+        if not self._owner_can_edit():
+            return
+        self._start_draft()
+        if len(self.draft) >= MAX_BOARD_SCENES:
+            notify(self, "%d scenes max." % MAX_BOARD_SCENES)
+            return
+        path = self._choose_picture("Add a scene: choose a picture")
+        if not path:
+            return
+        self.draft.append((path, os.path.basename(path)))
+        self.scene_i = len(self.draft) - 1
+        self.draft_dirty = True
+        self._save_draft()
+        self._show_scenes()
+
+    def replace_scene(self):
+        if not self._owner_can_edit():
+            return
+        self._start_draft()
+        if not self.draft:
+            return
+        path = self._choose_picture("Replace scene %d: choose a picture" % (self.scene_i + 1))
+        if not path:
+            return
+        self.draft[self.scene_i] = (path, os.path.basename(path))
+        self.draft_dirty = True
+        self._save_draft()
+        self._show_scenes()
+
+    def delete_scene(self):
+        if not self._owner_can_edit():
+            return
+        self._start_draft()
+        if not self.draft:
+            return
+        if not ask_box(self, "Delete scene %d?\n\nNothing changes for players until you publish." % (self.scene_i + 1),
+                       "Delete", "Cancel"):
+            return
+        del self.draft[self.scene_i]
+        self.scene_i = max(0, min(self.scene_i, len(self.draft) - 1))
+        self.draft_dirty = True
+        self._save_draft()
+        self._show_scenes()
+
+    def move_scene(self, d):
+        if not self._owner_can_edit():
+            return
+        self._start_draft()
+        j = self.scene_i + d
+        if not self.draft or not (0 <= j < len(self.draft)):
+            return
+        self.draft[self.scene_i], self.draft[j] = self.draft[j], self.draft[self.scene_i]
+        self.scene_i = j
+        self.draft_dirty = True
+        self._save_draft()
+        self._show_scenes()
+
+    def publish_scenes(self):
+        """Owner: publish the whole scene set in one go, after one confirm. The worker does the upload."""
+        if not self._owner_can_edit() or not self._owner_editing() or not self.draft:
+            if self._owner_can_edit() and self._owner_editing() and not self.draft:
+                notify(self, "Add at least one scene before publishing.")
+            return
+        n = len(self.draft)
+        if not ask_box(self, "Publish %d scene%s on the Emblade Starheart\u2122 board?\n\n%s\n\n"
+                       "Everyone with the game or HYPERION DIGITAL EX will see them." % (
+                           n, "" if n == 1 else "s", "\n".join("%d. %s" % (i, s) for i, (_p, s) in enumerate(self.draft, 1))),
+                       "Publish", "Cancel"):
+            return
+        try:
+            jid = owner_mode.submit_board_scenes([p for p, _s in self.draft])
+        except Exception as e:
+            notify(self, "Could not queue the scenes: %s" % e, warn=True)
+            return
+        dlg = AppDialog(self, "Publishing the scenes\u2026")
+        dlg.show()
+        res = None
+        t0 = time.time()
+        while time.time() - t0 < 900:
+            st = owner_mode.job_status(jid)
+            dlg.progress(st["pct"], 100, st["msg"] or None)
+            if st["done"]:
+                res = st
+                break
+            time.sleep(0.4)
+        dlg.close()
+        if res is not None and res["ok"]:
+            self.draft_dirty = False
+        self._board_stamp = -1
+        self._refresh_board()
+        if res is None:
+            notify(self, "Still publishing in the background. The board updates when it is done.")
+        else:
+            notify(self, res["msg"] or ("Published." if res["ok"] else "Publishing failed."), warn=not res["ok"])
 
     def _refresh_board(self):
         """Show the cached board picture; fetch a newer one from GitHub in the background (every 10 minutes)."""
         st = board.stamp()
         if st != self._board_stamp:
             self._board_stamp = st
-            have = board.cached()
-            self.home.set_picture(have[0] if have else None, have[2] if have else "")
+            paths, ver, upd = board.cached_scenes()
+            self.pub_scenes, self.pub_version, self.pub_updated = paths, ver, upd
+            self._show_scenes()
         t = self._board_thread
         if t is not None and not t.is_alive():
             self._board_thread = None
@@ -1152,47 +1488,6 @@ class Main(QMainWindow):
             board.sync(USER_AGENT)
         except Exception:
             pass          # offline or nothing posted yet: the cached picture (or the empty board) stays
-
-    def pick_board_picture(self):
-        """Owner only: choose ONE picture (file chooser opens in Downloads), confirm, then the worker publishes it."""
-        if not getattr(self, "_media_ok", False) or owner_mode is None:
-            return
-        from PySide6.QtWidgets import QFileDialog
-        path, _ = QFileDialog.getOpenFileName(self, "Choose the board picture", downloads_dir(),
-                                              "Pictures (*.png *.jpg *.jpeg *.webp *.bmp *.gif);;All files (*.*)")
-        if not path:
-            return
-        try:
-            owner_mode.check_image(path)
-        except Exception as e:
-            notify(self, "That file can't be used: %s" % e, warn=True)
-            return
-        if not ask_box(self, "Post this picture on the Emblade Starheart\u2122 board?\n\n%s\n\n"
-                       "Everyone with the game or HYPERION DIGITAL EX will see it." % os.path.basename(path),
-                       "Post it", "Cancel"):
-            return
-        try:
-            jid = owner_mode.submit_board(path)
-        except Exception as e:
-            notify(self, "Could not queue the picture: %s" % e, warn=True)
-            return
-        dlg = AppDialog(self, "Posting the picture\u2026")
-        dlg.show()
-        res = None
-        t0 = time.time()
-        while time.time() - t0 < 900:
-            st = owner_mode.job_status(jid)
-            dlg.progress(st["pct"], 100, st["msg"] or None)
-            if st["done"]:
-                res = st
-                break
-            time.sleep(0.4)
-        dlg.close()
-        self._refresh_board()
-        if res is None:
-            notify(self, "Still posting in the background. The board updates when it is done.")
-        else:
-            notify(self, res["msg"] or ("Posted." if res["ok"] else "The post failed."), warn=not res["ok"])
 
     def _poll_owner_ready(self):
         """Owner PC only: show the media button once owner.json exists AND gh is signed in as the publisher."""
@@ -1425,13 +1720,25 @@ class Main(QMainWindow):
 
     def next_slide(self):
         if self.stack.currentIndex() == 0:
-            self.start_deck()          # no buttons on the board: Right / Space / Enter opens the slides
+            if self._scene_count() > 1:
+                self.scene_step(1)     # Right flips through the board scenes
+            else:
+                self.start_deck()      # one scene (or none): Right opens the slides, as in 1.6.0
             return
         if self.stack.currentIndex() == 1 and self.index < self.slide_count():
             self.index += 1
             self._refresh()
 
+    def _scene_count(self):
+        try:
+            return len(self._scene_paths())
+        except Exception:
+            return 0
+
     def prev_slide(self):
+        if self.stack.currentIndex() == 0:
+            self.scene_step(-1)        # Left flips back through the board scenes
+            return
         if self.stack.currentIndex() == 1 and self.index > 1:
             self.index -= 1
             self._refresh()
@@ -1503,33 +1810,45 @@ def take_shots(app, win, out_dir):
     app.processEvents()
     time.sleep(0.15)
     app.processEvents()
-    # board: empty (player), empty (owner), then one test picture (generated here; the shipped app has none)
-    win.grab().save(os.path.join(out_dir, "emblade_home_empty_player.png"))
-    win._set_media_ok(True)
-    app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_home_empty_owner.png"))
+    # scene board: generated test scenes only (the shipped app has none); player view then owner editor
     from PIL import Image, ImageDraw
-    im = Image.new("RGB", (1600, 900), (20, 22, 30))
-    d = ImageDraw.Draw(im)
-    for i in range(0, 1600, 80):
-        d.rectangle([i, 0, i + 40, 900], fill=(28, 32, 46))
-    d.ellipse([560, 180, 1040, 660], fill=(212, 160, 23))
-    d.text((700, 420), "TEST BOARD PICTURE", fill=(0, 0, 0))
-    buf = os.path.join(out_dir, "_board_test.png")
-    im.save(buf)
-    jpeg, size = board.encode_jpeg(buf, board.MAX_SIDE)
-    os.remove(buf)
-    board.install(jpeg, {"board_version": 1, "updated": "2026-12-10",
-                         "image": {"file": "board.jpg", "sha256": board.sha256_bytes(jpeg), "size": len(jpeg),
-                                   "width": size[0], "height": size[1], "url": board.ASSET_PREFIX + "1/board.jpg"}})
+    blobs = []
+    for k, col in enumerate([(212, 160, 23), (60, 140, 220), (200, 70, 120), (70, 180, 120)], 1):
+        im = Image.new("RGB", (1600, 900), (20, 22, 30))
+        d = ImageDraw.Draw(im)
+        d.ellipse([560, 180, 1040, 660], fill=col)
+        d.text((740, 420), "TEST SCENE %d" % k, fill=(0, 0, 0))
+        buf = os.path.join(out_dir, "_scene_test.png")
+        im.save(buf)
+        blobs.append(board.encode_jpeg(buf, board.MAX_SIDE)[0])
+        os.remove(buf)
+    scenes = [{"file": "scene-%d.jpg" % i, "sha256": board.sha256_bytes(b), "size": len(b), "width": 1600, "height": 900,
+               "url": board.ASSET_PREFIX + "1/scene-%d.jpg" % i} for i, b in enumerate(blobs[:3], 1)]
+    board.install_scenes(blobs[:3], {"board_version": 1, "updated": "2026-12-11", "image": dict(scenes[0]), "scenes": scenes})
+    win._board_stamp = -1
     win._refresh_board()
+    win.scene_step(1)
     app.processEvents()
     time.sleep(0.15)
     app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_home_owner.png"))
+    win.grab().save(os.path.join(out_dir, "emblade_home_player_scene2.png"))
+    win._set_media_ok(True)
+    win._start_draft()
+    win.scene_i = 0
+    win._show_scenes()
+    app.processEvents()
+    win.grab().save(os.path.join(out_dir, "emblade_home_owner_editor.png"))
+    # 7 scenes: ADD SCENE is hidden and "7 max" shows
+    win.draft = [(p, os.path.basename(p)) for p in win._scene_paths()]
+    for k in range(4, 8):
+        win.draft.append(win.draft[k % 3])
+    win.scene_i = 6
+    win._show_scenes()
+    app.processEvents()
+    win.grab().save(os.path.join(out_dir, "emblade_home_owner_7max.png"))
+    win.draft = None
     win._set_media_ok(False)
     app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_home.png"))
     win.start_deck()
     win.goto_slide(2)
     app.processEvents()
