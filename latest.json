@@ -1,13 +1,13 @@
 {
-  "version": "1.6.5",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.5/Emblade-Starheart-Setup-1.6.5.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.5/Emblade-Starheart-Setup-1.6.5.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.5/Emblade-Starheart-Portable-1.6.5.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.5",
-  "sha256": "a6dcfc4f9192871acfd899938f93d7a4524bf7f4d0529d08ea91699227fc56ca",
-  "size": 64258445,
-  "portable_sha256": "d0c6afe1f3591e2496f19259ed9626226ce756cd030cfe547e17ecddb40ba193",
-  "portable_size": 74971814,
+  "version": "1.6.6",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.6/Emblade-Starheart-Setup-1.6.6.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.6/Emblade-Starheart-Setup-1.6.6.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.6/Emblade-Starheart-Portable-1.6.6.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.6",
+  "sha256": "519a65c9c3f1053963e85f9867e1fb8087797d06c9d8253a5bb1a3829909c2fd",
+  "size": 64252346,
+  "portable_sha256": "06b4be00f934adaeaee7ef12ba694301a14ba1bd592e440ef9c25ebead11ea02",
+  "portable_size": 74971242,
   "published": "2026-12-11",
-  "notes": "Emblade Starheart™ 1.6.5 — owner Delete moved into EX DEV ONLY CONTROLS; red Emblade Starheart™ wordmark beside the EX logo."
+  "notes": "Emblade Starheart™ 1.6.6 — owner Replace moved into EX DEV ONLY CONTROLS."
 }
