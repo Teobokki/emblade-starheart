@@ -55,7 +55,8 @@ def _read_json(path):
         return json.load(f)
 
 
-MAX_SCENES = 7
+MAX_SCENES = 15
+STORE_MAX_SCENES = 7      # store gallery shows at most 7 board scenes (thumbnails do not scroll)
 SCENE_RE = re.compile(r"^board-(\d+)-(\d+)\.jpg$")
 LEGACY_RE = re.compile(r"^board-(\d+)\.jpg$")
 
@@ -284,7 +285,7 @@ def store_catalog_edit(text, store_jpegs, now=None):
     art = hit[0].setdefault("art", {})
     for i, b in enumerate(store_jpegs, 1):
         art[store_shot_name(i)] = {"size": len(b), "sha256": sha256_bytes(b)}
-    for i in range(len(store_jpegs) + 1, MAX_SCENES + 1):
+    for i in range(len(store_jpegs) + 1, 16):          # drop board screenshots beyond the new count (incl. older ones)
         art.pop(store_shot_name(i), None)
     doc["catalog_version"] = int(doc.get("catalog_version") or 0) + 1
     doc["updated"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now or time.time()))
@@ -313,7 +314,7 @@ def store_update(store_jpegs, log=print, tries=3):
             time.sleep(3)           # someone else changed the catalog first: read it again and redo the edit
     if ver is None:
         raise RuntimeError("could not update the store catalog")
-    for i in range(len(store_jpegs) + 1, MAX_SCENES + 1):     # tidy: files no longer listed in the catalog
+    for i in range(len(store_jpegs) + 1, 16):     # tidy: files no longer listed in the catalog
         try:
             _delete_file(STORE_REPO, base + store_shot_name(i), "Remove old Emblade Starheart board scene")
         except Exception as e:
@@ -379,7 +380,7 @@ def publish(image_paths, version=None, dry_run=False, log=print, progress=None, 
     install_scenes(jpegs, manifest)            # the owner's own game shows it straight away
     if want_store and not dry_run:
         step(80, "Adding the scenes to HYPERION DIGITAL EX\u2026")
-        store_jpegs = [encode_jpeg(p, STORE_SIDE)[0] for p in image_paths]
+        store_jpegs = [encode_jpeg(p, STORE_SIDE)[0] for p in image_paths[:STORE_MAX_SCENES]]   # store: first 7 scenes
         try:
             store_update(store_jpegs, log)
             store_ok = True

@@ -26,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -826,7 +826,7 @@ def downloads_dir():
     return d if os.path.isdir(d) else home
 
 
-MAX_BOARD_SCENES = 7
+MAX_BOARD_SCENES = 15
 
 
 class BoardView(QWidget):
@@ -934,12 +934,12 @@ class SceneThumb(QLabel):
     def __init__(self, i, path, current, parent=None):
         super().__init__(parent)
         self.i = i
-        self.setFixedSize(84, 50)
+        self.setFixedSize(66, 42)
         self.setAlignment(Qt.AlignCenter)
         self.setCursor(Qt.PointingHandCursor)
         pm = QPixmap(path)
         if not pm.isNull():
-            self.setPixmap(round_pixmap(pm.scaled(80, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6))
+            self.setPixmap(round_pixmap(pm.scaled(62, 38, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6))
         self.setStyleSheet("QLabel { border: 2px solid %s; border-radius: 8px; background: %s; }"
                            % (ACC if current else BORDER, PANEL))
         self.setToolTip("Scene %d" % (i + 1))
@@ -1838,14 +1838,15 @@ def take_shots(app, win, out_dir):
     win._show_scenes()
     app.processEvents()
     win.grab().save(os.path.join(out_dir, "emblade_home_owner_editor.png"))
-    # 7 scenes: ADD SCENE is hidden and "7 max" shows
+    # 15 scenes: ADD SCENE is hidden and "15 max" shows
     win.draft = [(p, os.path.basename(p)) for p in win._scene_paths()]
-    for k in range(4, 8):
-        win.draft.append(win.draft[k % 3])
-    win.scene_i = 6
+    base = list(win.draft)
+    while len(win.draft) < 15:
+        win.draft.append(base[len(win.draft) % 3])
+    win.scene_i = 14
     win._show_scenes()
     app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_home_owner_7max.png"))
+    win.grab().save(os.path.join(out_dir, "emblade_home_owner_15max.png"))
     win.draft = None
     win._set_media_ok(False)
     app.processEvents()
