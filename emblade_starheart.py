@@ -26,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -959,6 +959,7 @@ class HomePage(QWidget):
     move_right = Signal()
     publish = Signal()
     scene_picked = Signal(int)
+    fullscreen = Signal()
     prev_scene = Signal()
     next_scene = Signal()
 
@@ -988,6 +989,19 @@ class HomePage(QWidget):
         self.caption.setObjectName("muted")
         self.caption.setAlignment(Qt.AlignCenter)
         v.addWidget(self.caption)
+        # fullscreen button for everyone, in the gold accent style
+        v.addSpacing(8)
+        fs_row = QHBoxLayout()
+        fs_row.addStretch(1)
+        self.btn_fullscreen = QPushButton(APP + " FULLSCREEN MODE")
+        self.btn_fullscreen.setObjectName("accent")
+        self.btn_fullscreen.setCursor(Qt.PointingHandCursor)
+        self.btn_fullscreen.setToolTip("Show the board scenes fullscreen (Esc to leave)")
+        self.btn_fullscreen.clicked.connect(self.fullscreen.emit)
+        SoftGlow(self.btn_fullscreen, ACC, 10, 26, 100)
+        fs_row.addWidget(self.btn_fullscreen)
+        fs_row.addStretch(1)
+        v.addLayout(fs_row)
         # owner-only scene editor: thumbnail strip + small controls
         self.editor = QWidget()
         ev = QVBoxLayout(self.editor)
@@ -1211,6 +1225,8 @@ class Main(QMainWindow):
         h.move_right.connect(lambda: self.move_scene(1))
         h.publish.connect(self.publish_scenes)
         h.scene_picked.connect(self.pick_scene)
+        h.fullscreen.connect(self.fullscreen_board)
+        self.board_present_win = None
         self.scene_i = 0
         self.pub_scenes = []          # published scenes shown to players (and to the owner when there is no draft)
         self.pub_updated = ""
@@ -1809,6 +1825,31 @@ class Main(QMainWindow):
                 % (self.index, self.slide_count(), self._source_label(), COPYRIGHT)
             )
 
+    def fullscreen_board(self):
+        """Home button: the board scenes fullscreen (AOC-style present window). With no scenes, the slides go fullscreen."""
+        paths = self._scene_paths()
+        pix = [QPixmap(p) for p in paths]
+        pix = [p for p in pix if not p.isNull()]
+        if not pix:
+            self.index = 1
+            self.start_present()
+            return
+        if self.board_present_win is not None:
+            self.board_present_win.close()
+        win = PresentWindow(pix, self.scene_i + 1, self)
+        win.setWindowTitle(APP + " FULLSCREEN MODE")
+        self.board_present_win = win
+
+        def done():
+            self.scene_i = max(0, win.index - 1)
+            self.board_present_win = None
+            self._show_scenes()
+            self.activateWindow()
+
+        win.closed.connect(done)
+        win.showFullScreen()
+        win.activateWindow()
+
     def start_present(self):
         if self.stack.currentIndex() != 1:
             self.show_slides()
@@ -1882,6 +1923,21 @@ def take_shots(app, win, out_dir):
     time.sleep(0.15)
     app.processEvents()
     win.grab().save(os.path.join(out_dir, "emblade_home_player_scene2.png"))
+    win.fullscreen_board()
+    app.processEvents()
+    time.sleep(0.4)
+    app.processEvents()
+    if win.board_present_win is not None:
+        win.board_present_win.grab().save(os.path.join(out_dir, "emblade_fullscreen_board_scene2.png"))
+        from PySide6.QtTest import QTest
+        QTest.keyClick(win.board_present_win, Qt.Key_Right)
+        app.processEvents()
+        print("FULLSCREEN after Right:", win.board_present_win.index, flush=True)
+        QTest.keyClick(win.board_present_win, Qt.Key_Escape)
+        app.processEvents()
+        time.sleep(0.3)
+        app.processEvents()
+        print("FULLSCREEN closed:", win.board_present_win is None, "scene_i", win.scene_i, "stack", win.stack.currentIndex(), flush=True)
     win._set_media_ok(True)
     win._start_draft()
     win.scene_i = 0
