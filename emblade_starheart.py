@@ -26,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.6.4"
+APP_VERSION = "1.6.5"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -968,7 +968,7 @@ class HomePage(QWidget):
         self.setObjectName("home")
         self.owner = False
         v = QVBoxLayout(self)
-        v.setContentsMargins(40, 22, 40, 18)
+        v.setContentsMargins(40, 82, 40, 18)      # room for the EX badge + wordmark row above the title
         v.setSpacing(0)
         kicker = QLabel("EX PRESENTS")
         kicker.setObjectName("kicker")
@@ -1052,16 +1052,22 @@ class HomePage(QWidget):
         self.dev_popup = QFrame(self, Qt.Popup)
         self.dev_popup.setObjectName("devpopup")
         self.dev_popup.setStyleSheet("QFrame#devpopup { background: %s; border: 1px solid %s; border-radius: 14px; }" % (PANEL, BORDER))
-        dp = QVBoxLayout(self.dev_popup)
+        dp = QHBoxLayout(self.dev_popup)
         dp.setContentsMargins(8, 8, 8, 8)
+        dp.setSpacing(8)
+        self.btn_delete.setObjectName("flat")
+        self.btn_delete.setCursor(Qt.PointingHandCursor)
+        self.btn_delete.clicked.connect(self.delete_scene.emit)
+        self.btn_delete.clicked.connect(lambda: self.dev_popup.hide())
+        dp.addWidget(self.btn_delete)                 # Delete sits next to ES ADAUGA, hidden behind EX DEV ONLY CONTROLS
         dp.addWidget(self.btn_publish)
         self.btn_dev = QPushButton("EX DEV ONLY CONTROLS")   # sits where the publish button was; reveals ES ADAUGA
         self.btn_dev.setObjectName("flat")
         self.btn_dev.setCursor(Qt.PointingHandCursor)
-        self.btn_dev.setToolTip("Show ES ADAUGA")
+        self.btn_dev.setToolTip("Show Delete and ES ADAUGA")
         self.btn_dev.clicked.connect(self.toggle_dev_popup)
         for bt, sig in ((self.btn_add, self.add_scene), (self.btn_replace, self.replace_scene),
-                        (self.btn_delete, self.delete_scene), (self.btn_ml, self.move_left),
+                        (self.btn_ml, self.move_left),
                         (self.btn_mr, self.move_right), (self.btn_dev, None)):
             if bt.objectName() != "accent":
                 bt.setObjectName("flat")
@@ -1090,6 +1096,19 @@ class HomePage(QWidget):
             QPixmap(res_path("assets", "ex_logo.png")).scaled(56, 56, Qt.KeepAspectRatio, Qt.SmoothTransformation), 14))
         self.ex_badge.move(20, 16)
         self.ex_badge.raise_()
+        # red "Emblade Starheart™" wordmark right beside the EX badge: badge height, original aspect ratio, unaltered
+        self.wordmark = QLabel(self)
+        self.wordmark.setObjectName("wordmark")
+        self.wordmark.setStyleSheet("QLabel#wordmark { background: transparent; }")
+        wm = QPixmap(res_path("assets", "emblade_wordmark_red.png"))
+        wm_h = 56
+        wm_w = max(1, round(wm.width() * wm_h / max(1, wm.height())))
+        self.wordmark.setFixedSize(wm_w, wm_h)
+        self.wordmark.setPixmap(wm.scaled(int(wm_w * self.devicePixelRatioF()), int(wm_h * self.devicePixelRatioF()),
+                                          Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.wordmark.pixmap().setDevicePixelRatio(self.devicePixelRatioF())
+        self.wordmark.move(20 + 56 + 14, 16)
+        self.wordmark.raise_()
 
     def toggle_dev_popup(self):
         if self.dev_popup.isVisible():
@@ -1929,11 +1948,14 @@ def take_shots(app, win, out_dir):
     app.processEvents()
     if win.board_present_win is not None:
         win.board_present_win.grab().save(os.path.join(out_dir, "emblade_fullscreen_board_scene2.png"))
-        from PySide6.QtTest import QTest
-        QTest.keyClick(win.board_present_win, Qt.Key_Right)
+        from PySide6.QtGui import QKeyEvent
+        def _key(wdg, k):
+            QApplication.sendEvent(wdg, QKeyEvent(QEvent.KeyPress, k, Qt.NoModifier))
+            QApplication.sendEvent(wdg, QKeyEvent(QEvent.KeyRelease, k, Qt.NoModifier))
+        _key(win.board_present_win, Qt.Key_Right)
         app.processEvents()
         print("FULLSCREEN after Right:", win.board_present_win.index, flush=True)
-        QTest.keyClick(win.board_present_win, Qt.Key_Escape)
+        _key(win.board_present_win, Qt.Key_Escape)
         app.processEvents()
         time.sleep(0.3)
         app.processEvents()
