@@ -1,13 +1,13 @@
 {
-  "version": "1.6.1",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.1/Emblade-Starheart-Setup-1.6.1.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.1/Emblade-Starheart-Setup-1.6.1.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.1/Emblade-Starheart-Portable-1.6.1.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.1",
-  "sha256": "3578d7fe9d314cfaa90d94a4c852e0dbcd8547b50a7850bdd2ccb6d68e727257",
-  "size": 64240895,
-  "portable_sha256": "9108cb77b62d18cc63bbd90b8be8220d09e1dbfb0c2d550274363524bb4abb1e",
-  "portable_size": 74958408,
+  "version": "1.6.2",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.2/Emblade-Starheart-Setup-1.6.2.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.2/Emblade-Starheart-Setup-1.6.2.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.2/Emblade-Starheart-Portable-1.6.2.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.2",
+  "sha256": "f48b9603530aa78c14f24696242838e556f8175b1c1ad7268c4f9ef550783ec0",
+  "size": 64241843,
+  "portable_sha256": "640ecef3e3588fda9dc368609fbd6f10a61774596ecc9e11e63424ffce2ca15d",
+  "portable_size": 74958003,
   "published": "2026-12-11",
-  "notes": "Emblade Starheart™ 1.6.1 — the home image board now has scenes (up to 7)."
+  "notes": "Emblade Starheart™ 1.6.2 — the home image board has scenes, up to 15."
 }
