@@ -26,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.6.5"
+APP_VERSION = "1.6.6"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -1055,6 +1055,11 @@ class HomePage(QWidget):
         dp = QHBoxLayout(self.dev_popup)
         dp.setContentsMargins(8, 8, 8, 8)
         dp.setSpacing(8)
+        self.btn_replace.setObjectName("flat")
+        self.btn_replace.setCursor(Qt.PointingHandCursor)
+        self.btn_replace.clicked.connect(self.replace_scene.emit)
+        self.btn_replace.clicked.connect(lambda: self.dev_popup.hide())
+        dp.addWidget(self.btn_replace)                # Replace sits next to Delete and ES ADAUGA, hidden behind EX DEV ONLY CONTROLS
         self.btn_delete.setObjectName("flat")
         self.btn_delete.setCursor(Qt.PointingHandCursor)
         self.btn_delete.clicked.connect(self.delete_scene.emit)
@@ -1064,9 +1069,9 @@ class HomePage(QWidget):
         self.btn_dev = QPushButton("EX DEV ONLY CONTROLS")   # sits where the publish button was; reveals ES ADAUGA
         self.btn_dev.setObjectName("flat")
         self.btn_dev.setCursor(Qt.PointingHandCursor)
-        self.btn_dev.setToolTip("Show Delete and ES ADAUGA")
+        self.btn_dev.setToolTip("Show Replace, Delete and ES ADAUGA")
         self.btn_dev.clicked.connect(self.toggle_dev_popup)
-        for bt, sig in ((self.btn_add, self.add_scene), (self.btn_replace, self.replace_scene),
+        for bt, sig in ((self.btn_add, self.add_scene),
                         (self.btn_ml, self.move_left),
                         (self.btn_mr, self.move_right), (self.btn_dev, None)):
             if bt.objectName() != "accent":
