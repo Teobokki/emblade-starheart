@@ -1,12 +1,22 @@
 {
- "board_version": 1,
- "updated": "2026-12-10",
+ "board_version": 2,
+ "updated": "2026-12-11",
  "image": {
-  "file": "board.jpg",
-  "sha256": "b3880b84a15ea991c769d84f7fe5db11b6e93cdc2405bb07a5857fb0c1e0ae3b",
-  "size": 56435,
+  "file": "scene-1.jpg",
+  "sha256": "82deb7b7d028862e87e2338f7ef4abf8c2b0bd1226f8c9fc135b9422991def64",
+  "size": 56418,
   "width": 768,
   "height": 512,
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-1/board.jpg"
- }
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-2/scene-1.jpg"
+ },
+ "scenes": [
+  {
+   "file": "scene-1.jpg",
+   "sha256": "82deb7b7d028862e87e2338f7ef4abf8c2b0bd1226f8c9fc135b9422991def64",
+   "size": 56418,
+   "width": 768,
+   "height": 512,
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-2/scene-1.jpg"
+  }
+ ]
 }
