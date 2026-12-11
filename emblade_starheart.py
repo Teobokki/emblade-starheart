@@ -26,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -826,7 +826,7 @@ def downloads_dir():
     return d if os.path.isdir(d) else home
 
 
-MAX_BOARD_SCENES = 15
+MAX_BOARD_SCENES = 30
 
 
 class BoardView(QWidget):
@@ -934,12 +934,12 @@ class SceneThumb(QLabel):
     def __init__(self, i, path, current, parent=None):
         super().__init__(parent)
         self.i = i
-        self.setFixedSize(66, 42)
+        self.setFixedSize(84, 50)
         self.setAlignment(Qt.AlignCenter)
         self.setCursor(Qt.PointingHandCursor)
         pm = QPixmap(path)
         if not pm.isNull():
-            self.setPixmap(round_pixmap(pm.scaled(62, 38, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6))
+            self.setPixmap(round_pixmap(pm.scaled(80, 46, Qt.KeepAspectRatio, Qt.SmoothTransformation), 6))
         self.setStyleSheet("QLabel { border: 2px solid %s; border-radius: 8px; background: %s; }"
                            % (ACC if current else BORDER, PANEL))
         self.setToolTip("Scene %d" % (i + 1))
@@ -993,13 +993,29 @@ class HomePage(QWidget):
         ev = QVBoxLayout(self.editor)
         ev.setContentsMargins(0, 6, 0, 0)
         ev.setSpacing(6)
-        strip = QHBoxLayout()
+        # the strip scrolls horizontally, so up to 30 thumbnails keep a readable size
+        self.strip_area = QScrollArea()
+        self.strip_area.setObjectName("scenestrip")
+        self.strip_area.setWidgetResizable(True)
+        self.strip_area.setFrameShape(QFrame.NoFrame)
+        self.strip_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.strip_area.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.strip_area.setFixedHeight(62)
+        self.strip_area.setStyleSheet("QScrollArea#scenestrip, QScrollArea#scenestrip > QWidget > QWidget { background: transparent; }"
+                                      "QScrollBar:horizontal { height: 8px; background: transparent; margin: 0; }"
+                                      "QScrollBar::handle:horizontal { background: %s; border-radius: 4px; min-width: 40px; }"
+                                      "QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0; }"
+                                      "QScrollBar::add-page:horizontal, QScrollBar::sub-page:horizontal { background: transparent; }" % BORDER)
+        inner = QWidget()
+        strip = QHBoxLayout(inner)
+        strip.setContentsMargins(0, 0, 0, 0)
         strip.setSpacing(8)
         strip.addStretch(1)
         self.strip = strip
         self.thumbs = []
         strip.addStretch(1)
-        ev.addLayout(strip)
+        self.strip_area.setWidget(inner)
+        ev.addWidget(self.strip_area)
         row = QHBoxLayout()
         row.setSpacing(8)
         row.addStretch(1)
@@ -1013,17 +1029,33 @@ class HomePage(QWidget):
         self.btn_ml.setToolTip("Move the scene shown one place to the left")
         self.btn_mr = QPushButton("Move \u25b6")
         self.btn_mr.setToolTip("Move the scene shown one place to the right")
-        self.btn_publish = QPushButton("PUBLISH SCENES")
+        self.btn_publish = QPushButton("ES ADAUGA")           # lives inside the popup of btn_dev, not in the row
         self.btn_publish.setObjectName("accent")
+        self.btn_publish.setCursor(Qt.PointingHandCursor)
         self.btn_publish.setToolTip("Publish all scenes for players and HYPERION DIGITAL EX")
+        self.btn_publish.clicked.connect(self.publish.emit)
+        self.btn_publish.clicked.connect(lambda: self.dev_popup.hide())
+        self.dev_popup = QFrame(self, Qt.Popup)
+        self.dev_popup.setObjectName("devpopup")
+        self.dev_popup.setStyleSheet("QFrame#devpopup { background: %s; border: 1px solid %s; border-radius: 14px; }" % (PANEL, BORDER))
+        dp = QVBoxLayout(self.dev_popup)
+        dp.setContentsMargins(8, 8, 8, 8)
+        dp.addWidget(self.btn_publish)
+        self.btn_dev = QPushButton("EX DEV ONLY CONTROLS")   # sits where the publish button was; reveals ES ADAUGA
+        self.btn_dev.setObjectName("flat")
+        self.btn_dev.setCursor(Qt.PointingHandCursor)
+        self.btn_dev.setToolTip("Show ES ADAUGA")
+        self.btn_dev.clicked.connect(self.toggle_dev_popup)
         for bt, sig in ((self.btn_add, self.add_scene), (self.btn_replace, self.replace_scene),
                         (self.btn_delete, self.delete_scene), (self.btn_ml, self.move_left),
-                        (self.btn_mr, self.move_right), (self.btn_publish, self.publish)):
+                        (self.btn_mr, self.move_right), (self.btn_dev, None)):
             if bt.objectName() != "accent":
                 bt.setObjectName("flat")
             bt.setCursor(Qt.PointingHandCursor)
-            bt.clicked.connect(sig.emit)
+            if sig is not None:
+                bt.clicked.connect(sig.emit)
             row.addWidget(bt)
+
         self.lbl_max = QLabel("%d max" % MAX_BOARD_SCENES)
         self.lbl_max.setObjectName("muted")
         row.addWidget(self.lbl_max)
@@ -1044,6 +1076,16 @@ class HomePage(QWidget):
             QPixmap(res_path("assets", "ex_logo.png")).scaled(56, 56, Qt.KeepAspectRatio, Qt.SmoothTransformation), 14))
         self.ex_badge.move(20, 16)
         self.ex_badge.raise_()
+
+    def toggle_dev_popup(self):
+        if self.dev_popup.isVisible():
+            self.dev_popup.hide()
+            return
+        self.dev_popup.adjustSize()
+        g = self.btn_dev.mapToGlobal(self.btn_dev.rect().topLeft())
+        x = g.x() + (self.btn_dev.width() - self.dev_popup.width()) // 2
+        self.dev_popup.move(x, g.y() - self.dev_popup.height() - 6)
+        self.dev_popup.show()
 
     def set_owner(self, on):
         self.owner = bool(on)
@@ -1070,6 +1112,8 @@ class HomePage(QWidget):
             self.btn_ml.setEnabled(index > 0)
             self.btn_mr.setEnabled(n > 0 and index < n - 1)
             self.btn_publish.setEnabled(dirty)
+            if not dirty:
+                self.dev_popup.hide()
 
     def _fill_strip(self, paths, index):
         while self.strip.count():                 # clear everything, stretches included (no leftovers)
@@ -1080,11 +1124,17 @@ class HomePage(QWidget):
         self.strip.addStretch(1)
         self.thumbs = []
         for i, p in enumerate(paths):
-            t = SceneThumb(i, p, i == index, self.editor)
+            t = SceneThumb(i, p, i == index, self.strip_area.widget())
+            t.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
             t.picked.connect(self.scene_picked.emit)
             self.strip.addWidget(t)
             self.thumbs.append(t)
         self.strip.addStretch(1)
+        inner = self.strip.parentWidget()
+        n_t = len(self.thumbs)
+        inner.setMinimumWidth(n_t * 84 + max(0, n_t - 1) * self.strip.spacing() + 4)   # keeps full-size thumbnails; the strip scrolls
+        if self.thumbs and 0 <= index < len(self.thumbs):
+            QTimer.singleShot(0, lambda t=self.thumbs[index]: self.strip_area.ensureWidgetVisible(t, 24, 0))
 
 
 class Main(QMainWindow):
@@ -1435,10 +1485,10 @@ class Main(QMainWindow):
                 notify(self, "Add at least one scene before publishing.")
             return
         n = len(self.draft)
-        if not ask_box(self, "Publish %d scene%s on the Emblade Starheart\u2122 board?\n\n%s\n\n"
+        if not ask_box(self, "ES ADAUGA: publish %d scene%s on the Emblade Starheart\u2122 board?\n\n%s\n\n"
                        "Everyone with the game or HYPERION DIGITAL EX will see them." % (
                            n, "" if n == 1 else "s", "\n".join("%d. %s" % (i, s) for i, (_p, s) in enumerate(self.draft, 1))),
-                       "Publish", "Cancel"):
+                       "ES ADAUGA", "Cancel"):
             return
         try:
             jid = owner_mode.submit_board_scenes([p for p, _s in self.draft])
@@ -1838,15 +1888,21 @@ def take_shots(app, win, out_dir):
     win._show_scenes()
     app.processEvents()
     win.grab().save(os.path.join(out_dir, "emblade_home_owner_editor.png"))
-    # 15 scenes: ADD SCENE is hidden and "15 max" shows
+    # 30 scenes: ADD SCENE is hidden and "30 max" shows
     win.draft = [(p, os.path.basename(p)) for p in win._scene_paths()]
     base = list(win.draft)
-    while len(win.draft) < 15:
+    while len(win.draft) < 30:
         win.draft.append(base[len(win.draft) % 3])
-    win.scene_i = 14
+    win.scene_i = 29
     win._show_scenes()
     app.processEvents()
-    win.grab().save(os.path.join(out_dir, "emblade_home_owner_15max.png"))
+    win.grab().save(os.path.join(out_dir, "emblade_home_owner_30max.png"))
+    win.home.toggle_dev_popup()
+    app.processEvents()
+    time.sleep(0.2)
+    app.processEvents()
+    win.grab().save(os.path.join(out_dir, "emblade_home_owner_dev_controls_open.png"))
+    win.home.dev_popup.hide()
     win.draft = None
     win._set_media_ok(False)
     app.processEvents()

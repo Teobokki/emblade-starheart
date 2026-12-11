@@ -484,7 +484,7 @@ def submit_board(path):
     return jid
 
 
-BOARD_MAX_SCENES = 15
+BOARD_MAX_SCENES = 30
 
 
 def board_draft_dir():

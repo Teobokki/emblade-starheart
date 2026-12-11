@@ -55,7 +55,7 @@ def _read_json(path):
         return json.load(f)
 
 
-MAX_SCENES = 15
+MAX_SCENES = 30
 STORE_MAX_SCENES = 7      # store gallery shows at most 7 board scenes (thumbnails do not scroll)
 SCENE_RE = re.compile(r"^board-(\d+)-(\d+)\.jpg$")
 LEGACY_RE = re.compile(r"^board-(\d+)\.jpg$")
