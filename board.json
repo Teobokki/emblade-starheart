@@ -1,22 +1,22 @@
 {
- "board_version": 12,
+ "board_version": 13,
  "updated": "2026-12-11",
  "image": {
   "file": "scene-1.jpg",
-  "sha256": "63651ce4efafe1203a15a7948e8affb3e418a9896d87abaab3d1df6b9c74fbef",
-  "size": 126746,
-  "width": 1408,
-  "height": 1408,
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-1.jpg"
+  "sha256": "c6b7a474f52fadcc270c64adef4a7e2121bb0ae06e2f6fbdc677dffc8d0f7b99",
+  "size": 18781,
+  "width": 544,
+  "height": 545,
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-1.jpg"
  },
  "scenes": [
   {
    "file": "scene-1.jpg",
-   "sha256": "63651ce4efafe1203a15a7948e8affb3e418a9896d87abaab3d1df6b9c74fbef",
-   "size": 126746,
-   "width": 1408,
-   "height": 1408,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-1.jpg"
+   "sha256": "c6b7a474f52fadcc270c64adef4a7e2121bb0ae06e2f6fbdc677dffc8d0f7b99",
+   "size": 18781,
+   "width": 544,
+   "height": 545,
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-1.jpg"
   },
   {
    "file": "scene-2.jpg",
@@ -24,7 +24,7 @@
    "size": 487156,
    "width": 1408,
    "height": 1408,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-2.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-2.jpg"
   },
   {
    "file": "scene-3.jpg",
@@ -32,7 +32,7 @@
    "size": 626722,
    "width": 1792,
    "height": 1008,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-3.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-3.jpg"
   },
   {
    "file": "scene-4.jpg",
@@ -40,7 +40,7 @@
    "size": 60287,
    "width": 768,
    "height": 512,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-4.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-4.jpg"
   },
   {
    "file": "scene-5.jpg",
@@ -48,7 +48,7 @@
    "size": 14398,
    "width": 210,
    "height": 202,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-5.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-5.jpg"
   },
   {
    "file": "scene-6.jpg",
@@ -56,7 +56,7 @@
    "size": 69329,
    "width": 768,
    "height": 512,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-6.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-6.jpg"
   },
   {
    "file": "scene-7.jpg",
@@ -64,7 +64,7 @@
    "size": 81340,
    "width": 768,
    "height": 512,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-7.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-7.jpg"
   },
   {
    "file": "scene-8.jpg",
@@ -72,7 +72,7 @@
    "size": 68957,
    "width": 768,
    "height": 512,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-8.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-8.jpg"
   },
   {
    "file": "scene-9.jpg",
@@ -80,7 +80,7 @@
    "size": 147066,
    "width": 1173,
    "height": 652,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-9.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-9.jpg"
   },
   {
    "file": "scene-10.jpg",
@@ -88,7 +88,7 @@
    "size": 80199,
    "width": 768,
    "height": 512,
-   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-12/scene-10.jpg"
+   "url": "https://github.com/Teobokki/emblade-starheart/releases/download/board-13/scene-10.jpg"
   }
  ]
 }
