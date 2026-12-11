@@ -1,13 +1,13 @@
 {
-  "version": "1.6.4",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.4/Emblade-Starheart-Setup-1.6.4.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.4/Emblade-Starheart-Setup-1.6.4.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.4/Emblade-Starheart-Portable-1.6.4.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.4",
-  "sha256": "3ec324b091b24d5669e71b0db87da189c3b5a7e9c1488e89912852d69feadf3a",
-  "size": 64247902,
-  "portable_sha256": "a3b137dd2193d7ed08fa9bec12f139b5b94ecf722d1d95ae70bbd7f1ea679bc6",
-  "portable_size": 74961477,
+  "version": "1.6.5",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.5/Emblade-Starheart-Setup-1.6.5.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.5/Emblade-Starheart-Setup-1.6.5.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.5/Emblade-Starheart-Portable-1.6.5.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.5",
+  "sha256": "a6dcfc4f9192871acfd899938f93d7a4524bf7f4d0529d08ea91699227fc56ca",
+  "size": 64258445,
+  "portable_sha256": "d0c6afe1f3591e2496f19259ed9626226ce756cd030cfe547e17ecddb40ba193",
+  "portable_size": 74971814,
   "published": "2026-12-11",
-  "notes": "Emblade Starheart™ 1.6.4 — new FULLSCREEN MODE button on the home screen."
+  "notes": "Emblade Starheart™ 1.6.5 — owner Delete moved into EX DEV ONLY CONTROLS; red Emblade Starheart™ wordmark beside the EX logo."
 }
