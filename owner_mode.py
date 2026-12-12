@@ -484,7 +484,7 @@ def submit_board(path):
     return jid
 
 
-BOARD_MAX_SCENES = 30
+BOARD_MAX_SCENES = None   # 1.6.7: no limit on board scenes (was 30)
 
 
 def board_draft_dir():
@@ -500,7 +500,7 @@ def load_board_draft(published_paths):
     try:
         j = _read_json(os.path.join(d, "draft.json"))
         out = []
-        for it in j.get("scenes", [])[:BOARD_MAX_SCENES]:
+        for it in j.get("scenes", []):
             p = os.path.join(d, it["file"])
             if os.path.isfile(p):
                 out.append((p, it.get("source") or it["file"]))
@@ -516,7 +516,7 @@ def save_board_draft(scenes):
     shutil.rmtree(tmp, ignore_errors=True)
     os.makedirs(tmp, exist_ok=True)
     items = []
-    for i, (p, src) in enumerate(scenes[:BOARD_MAX_SCENES], 1):
+    for i, (p, src) in enumerate(scenes, 1):
         name = "scene-%d%s" % (i, os.path.splitext(p)[1].lower() or ".jpg")
         shutil.copyfile(p, os.path.join(tmp, name))
         items.append({"file": name, "source": src})
@@ -537,7 +537,7 @@ def submit_board_scenes(paths):
     paths = [p for p in paths if p]
     if not paths:
         raise ValueError("Add at least one scene.")
-    if len(paths) > BOARD_MAX_SCENES:
+    if BOARD_MAX_SCENES is not None and len(paths) > BOARD_MAX_SCENES:
         raise ValueError("%d scenes max." % BOARD_MAX_SCENES)
     for p in paths:
         check_image(p)

@@ -26,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.6.6"
+APP_VERSION = "1.6.7"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
@@ -826,7 +826,8 @@ def downloads_dir():
     return d if os.path.isdir(d) else home
 
 
-MAX_BOARD_SCENES = 30
+MAX_BOARD_SCENES = None   # 1.6.7: no limit on board scenes (was 30)
+CONFIRM_LIST_MAX = 20     # 1.6.7: the ES ADAUGA confirm lists at most 20 scenes, so it fits on screen with many scenes
 
 
 class BoardView(QWidget):
@@ -917,7 +918,7 @@ class BoardView(QWidget):
             f = p.font()
             f.setPointSize(11)
             p.setFont(f)
-            msg = ("No scenes yet. Use + ADD SCENE below to add a picture from your Downloads (%d max)" % MAX_BOARD_SCENES
+            msg = ("No scenes yet. Use + ADD SCENE below to add a picture from your Downloads"
                    if self.owner else "Nothing on the board yet")
             p.drawText(r, Qt.AlignCenter, msg)
         p.setClipping(False)
@@ -1034,7 +1035,7 @@ class HomePage(QWidget):
         row.setSpacing(8)
         row.addStretch(1)
         self.btn_add = QPushButton("+ ADD SCENE")
-        self.btn_add.setToolTip("Add a scene with a picture from your Downloads (%d max)" % MAX_BOARD_SCENES)
+        self.btn_add.setToolTip("Add a scene with a picture from your Downloads")
         self.btn_replace = QPushButton("Replace")
         self.btn_replace.setToolTip("Replace the picture of the scene shown")
         self.btn_delete = QPushButton("Delete")
@@ -1081,7 +1082,7 @@ class HomePage(QWidget):
                 bt.clicked.connect(sig.emit)
             row.addWidget(bt)
 
-        self.lbl_max = QLabel("%d max" % MAX_BOARD_SCENES)
+        self.lbl_max = QLabel("")                  # 1.6.7: plain scene count ("12 scenes"), no "30 max"
         self.lbl_max.setObjectName("muted")
         row.addWidget(self.lbl_max)
         row.addStretch(1)
@@ -1142,9 +1143,9 @@ class HomePage(QWidget):
         self.caption.setText(txt)
         if self.owner:
             self._fill_strip(paths, index)
-            full = n >= MAX_BOARD_SCENES
-            self.btn_add.setVisible(not full)
-            self.lbl_max.setVisible(full)
+            self.btn_add.setVisible(True)                  # 1.6.7: always shown, no scene limit
+            self.lbl_max.setText("%d scene%s" % (n, "" if n == 1 else "s"))
+            self.lbl_max.setVisible(n > 0)
             self.btn_replace.setEnabled(n > 0)
             self.btn_delete.setEnabled(n > 0)
             self.btn_ml.setEnabled(index > 0)
@@ -1464,9 +1465,6 @@ class Main(QMainWindow):
         if not self._owner_can_edit():
             return
         self._start_draft()
-        if len(self.draft) >= MAX_BOARD_SCENES:
-            notify(self, "%d scenes max." % MAX_BOARD_SCENES)
-            return
         path = self._choose_picture("Add a scene: choose a picture")
         if not path:
             return
@@ -1527,7 +1525,8 @@ class Main(QMainWindow):
         n = len(self.draft)
         if not ask_box(self, "ES ADAUGA: publish %d scene%s on the Emblade Starheart\u2122 board?\n\n%s\n\n"
                        "Everyone with the game or HYPERION DIGITAL EX will see them." % (
-                           n, "" if n == 1 else "s", "\n".join("%d. %s" % (i, s) for i, (_p, s) in enumerate(self.draft, 1))),
+                           n, "" if n == 1 else "s", "\n".join(["%d. %s" % (i, s) for i, (_p, s) in enumerate(self.draft, 1)][:CONFIRM_LIST_MAX]
+                                  + (["\u2026 and %d more" % (n - CONFIRM_LIST_MAX)] if n > CONFIRM_LIST_MAX else []))),
                        "ES ADAUGA", "Cancel"):
             return
         try:
@@ -1971,12 +1970,12 @@ def take_shots(app, win, out_dir):
     win._show_scenes()
     app.processEvents()
     win.grab().save(os.path.join(out_dir, "emblade_home_owner_editor.png"))
-    # 30 scenes: ADD SCENE is hidden and "30 max" shows
+    # 60 scenes (1.6.7: no limit): + ADD SCENE stays visible and the scene count shows
     win.draft = [(p, os.path.basename(p)) for p in win._scene_paths()]
     base = list(win.draft)
-    while len(win.draft) < 30:
+    while len(win.draft) < 60:
         win.draft.append(base[len(win.draft) % 3])
-    win.scene_i = 29
+    win.scene_i = 59
     win._show_scenes()
     app.processEvents()
     win.grab().save(os.path.join(out_dir, "emblade_home_owner_30max.png"))

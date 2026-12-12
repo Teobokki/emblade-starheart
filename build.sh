@@ -3,7 +3,7 @@
 set -e
 export PATH=/workspace/wine-portable/current/bin:$PATH WINEPREFIX=/workspace/exwifi/.wine WINEDEBUG=-all
 cd /workspace/emblade-starheart
-V=1.6.6
+V=1.6.7
 python3 apply_copyright.py
 rm -rf build dist build1f
 wine 'C:\Python311\python.exe' -m PyInstaller --noconfirm "Emblade Starheart.spec" > pyi.log 2>&1; echo PYI_DONE

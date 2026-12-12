@@ -55,7 +55,7 @@ def _read_json(path):
         return json.load(f)
 
 
-MAX_SCENES = 30
+MAX_SCENES = None        # 1.6.7: no limit on board scenes (was 30)
 STORE_MAX_SCENES = 7      # store gallery shows at most 7 board scenes (thumbnails do not scroll)
 SCENE_RE = re.compile(r"^board-(\d+)-(\d+)\.jpg$")
 LEGACY_RE = re.compile(r"^board-(\d+)\.jpg$")
@@ -82,7 +82,7 @@ def validate(m):
         raise ValueError("bad board.json")
     scenes = m.get("scenes")
     if isinstance(scenes, list) and scenes:
-        if len(scenes) > MAX_SCENES or not all(isinstance(x, dict) for x in scenes):
+        if (MAX_SCENES is not None and len(scenes) > MAX_SCENES) or not all(isinstance(x, dict) for x in scenes):
             raise ValueError("bad scenes list")
         scenes = [_check_entry(x) for x in scenes]
     else:
@@ -333,7 +333,7 @@ def publish(image_paths, version=None, dry_run=False, log=print, progress=None, 
     image_paths = list(image_paths)
     if not image_paths:
         raise ValueError("Add at least one scene")
-    if len(image_paths) > MAX_SCENES:
+    if MAX_SCENES is not None and len(image_paths) > MAX_SCENES:
         raise ValueError("%d scenes max" % MAX_SCENES)
     step(5, "Preparing the scenes\u2026")
     jpegs, sizes = [], []
