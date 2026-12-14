@@ -1,13 +1,13 @@
 {
-  "version": "1.6.7",
-  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.7/Emblade-Starheart-Setup-1.6.7.exe",
-  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.7/Emblade-Starheart-Setup-1.6.7.exe",
-  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.7/Emblade-Starheart-Portable-1.6.7.exe",
-  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.7",
-  "sha256": "0f1286f6ffbc1be0138c7155a96888b2b315ca79c421bf21cd64f8e109d78efd",
-  "size": 64254704,
-  "portable_sha256": "05250eb6cfa3cfbe4b301d91969cd9cf540b8cad0e099a5e754a6c81c0525630",
-  "portable_size": 74971533,
-  "published": "2026-12-11",
-  "notes": "Emblade Starheart™ 1.6.7 — no limit on board scenes (was 30)."
+  "version": "1.6.8",
+  "url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.8/Emblade-Starheart-Setup-1.6.8.exe",
+  "installer_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.8/Emblade-Starheart-Setup-1.6.8.exe",
+  "portable_url": "https://github.com/Teobokki/emblade-starheart/releases/download/v1.6.8/Emblade-Starheart-Portable-1.6.8.exe",
+  "release_url": "https://github.com/Teobokki/emblade-starheart/releases/tag/v1.6.8",
+  "sha256": "8c7212ae33def58b88ddf28ea152c882fa5dc12c66b8449d83de605ffbf7d909",
+  "size": 64324087,
+  "portable_sha256": "556648e28b6b11cc2f61244360c1543ad5852e0a6b7767c858e9e83a1ad0f1c7",
+  "portable_size": 75101105,
+  "published": "2026-12-14",
+  "notes": "Emblade Starheart™ 1.6.8 — new app icon (palm-tree poster)."
 }
