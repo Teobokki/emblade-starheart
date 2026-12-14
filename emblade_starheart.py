@@ -26,7 +26,7 @@ import time
 from urllib.request import Request, urlopen
 
 APP = "Emblade Starheart™"
-APP_VERSION = "1.6.7"
+APP_VERSION = "1.6.8"
 # ASCII-only User-Agent: HTTP headers are latin-1, and APP contains ™.
 USER_AGENT = "EmbladeStarheart/%s" % APP_VERSION
 REPO = "Teobokki/emblade-starheart"
